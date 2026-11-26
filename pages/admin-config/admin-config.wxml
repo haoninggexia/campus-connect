@@ -100,6 +100,60 @@ module.exports = {
       </view>
     </view>
 
+    <!-- closed 页内容（云端可配，改完免发版） -->
+    <view class="card">
+      <view class="card-title">
+        <text>未开放页内容（云端可配）</text>
+        <text class="card-action" bindtap="onLoadConfigTap">重新读取</text>
+      </view>
+      <view class="row-tip block">改完后点下方“保存配置”，约 10 秒后在已上线的小程序生效，无需发版</view>
+
+      <view class="row column">
+        <text class="row-label">微信群引导文字</text>
+        <input
+          class="text-input"
+          value="{{groupText}}"
+          maxlength="200"
+          placeholder="请师哥师姐加入官方微信群……"
+          placeholder-class="ph"
+          bindinput="onGroupTextInput"
+        />
+      </view>
+
+      <view class="row column">
+        <text class="row-label">二维码下方提示</text>
+        <input
+          class="text-input"
+          value="{{groupTip}}"
+          maxlength="100"
+          placeholder="长按二维码可保存或识别"
+          placeholder-class="ph"
+          bindinput="onGroupTipInput"
+        />
+      </view>
+
+      <view class="row">
+        <view class="row-left">
+          <text class="row-label">显示群二维码</text>
+          <text class="row-tip">关闭后未开放页只显示引导文字</text>
+        </view>
+        <switch checked="{{showQr}}" color="#00ffff" bindchange="onToggleShowQr" />
+      </view>
+
+      <view class="row column">
+        <text class="row-label">二维码图片（云存储 FileID）</text>
+        <text class="row-tip">直接上传新图片会替换并自动保存；也可手动粘贴 cloud:// 开头的 FileID</text>
+        <input
+          class="text-input mono-input"
+          value="{{qrFileId}}"
+          placeholder="留空则使用小程序内置图片"
+          placeholder-class="ph"
+          bindinput="onQrFileIdInput"
+        />
+        <button class="upload-btn" bindtap="onUploadQr" loading="{{qrUploading}}" hover-class="none">上传新二维码图片</button>
+      </view>
+    </view>
+
     <!-- 开放时段 -->
     <view class="card">
       <view class="card-title">

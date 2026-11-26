@@ -40,6 +40,13 @@ Page({
     weekLabels: WEEK_LABELS,
     allDays: ALL_DAYS,
 
+    // closed 页云端可配内容
+    groupText: '',
+    groupTip: '',
+    qrFileId: '',
+    showQr: true,
+    qrUploading: false,
+
     saving: false,
 
     // 邮箱订阅（按大学分类）
@@ -217,6 +224,10 @@ Page({
         message: data.message || '',
         windows: windows.length ? windows : [{ id: 'w0', days: ALL_DAYS.slice(), start: '21:00', end: '23:00' }],
         overrides,
+        groupText: data.groupText || '',
+        groupTip: data.groupTip || '',
+        qrFileId: data.qrFileId || '',
+        showQr: data.showQr !== false,
         updateTimeStr: data.updateTime || ''
       })
     }).catch((e) => {
@@ -228,12 +239,71 @@ Page({
 
   // ==================== 表单编辑 ====================
 
+  onLoadConfigTap() {
+    this.loadConfig(false)
+  },
+
   onToggleEnabled(e) {
     this.setData({ enabled: e.detail.value })
   },
 
   onMessageInput(e) {
     this.setData({ message: e.detail.value })
+  },
+
+  onGroupTextInput(e) {
+    this.setData({ groupText: e.detail.value })
+  },
+
+  onGroupTipInput(e) {
+    this.setData({ groupTip: e.detail.value })
+  },
+
+  onQrFileIdInput(e) {
+    this.setData({ qrFileId: e.detail.value.trim() })
+  },
+
+  onToggleShowQr(e) {
+    this.setData({ showQr: e.detail.value })
+  },
+
+  // 上传二维码到云存储，拿到 fileID 后自动保存配置（换图免发版）
+  onUploadQr() {
+    if (this.data.qrUploading) return
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      success: (res) => {
+        const file = res.tempFiles && res.tempFiles[0]
+        if (!file) return
+        const ext = (file.tempFilePath.split('.').pop() || 'jpg').split('?')[0]
+        const cloudPath = `closed-config/wechat-group-qr-${Date.now()}.${ext}`
+        this.setData({ qrUploading: true })
+        wx.showToast({ title: '上传中...', icon: 'loading', duration: 10000 })
+        wx.cloud.uploadFile({
+          cloudPath,
+          filePath: file.tempFilePath,
+          success: (up) => {
+            wx.hideToast()
+            if (!up || !up.fileID) {
+              wx.showToast({ title: '上传失败', icon: 'none' })
+              return
+            }
+            this.setData({ qrFileId: up.fileID, showQr: true })
+            this.onSave()
+          },
+          fail: (err) => {
+            console.error('二维码上传失败:', err)
+            wx.hideToast()
+            wx.showToast({ title: '上传失败', icon: 'none' })
+          },
+          complete: () => {
+            this.setData({ qrUploading: false })
+          }
+        })
+      }
+    })
   },
 
   onDaysTap(e) {
@@ -371,7 +441,11 @@ Page({
         start: win.start,
         end: win.end
       })),
-      datesOverride
+      datesOverride,
+      groupText: this.data.groupText || '',
+      groupTip: this.data.groupTip || '',
+      qrFileId: this.data.qrFileId || '',
+      showQr: this.data.showQr !== false
     }
   },
 

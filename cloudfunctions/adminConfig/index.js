@@ -27,11 +27,18 @@ const DEFAULT_CONFIG = {
   windows: [
     { days: [1, 2, 3, 4, 5, 6, 7], start: '21:00', end: '23:00' }
   ],
-  datesOverride: {}
+  datesOverride: {},
+  groupText: '请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放',
+  groupTip: '长按二维码可保存或识别',
+  qrFileId: '',
+  showQr: true
 }
 
 const MAX_WINDOWS = 6
 const MAX_MESSAGE_LEN = 100
+const MAX_GROUP_TEXT_LEN = 200
+const MAX_TIP_LEN = 100
+const MAX_FILE_ID_LEN = 500
 const MAX_DATE_OVERRIDES = 30
 const MAX_FAIL = 5
 const LOCK_MS = 5 * 60 * 1000
@@ -249,7 +256,15 @@ function normalizeConfig(raw) {
     enabled: source.enabled !== false,
     message: typeof source.message === 'string' ? source.message.slice(0, MAX_MESSAGE_LEN) : '',
     windows: sanitizeWindows(source.windows),
-    datesOverride: sanitizeDatesOverride(source.datesOverride)
+    datesOverride: sanitizeDatesOverride(source.datesOverride),
+    groupText: typeof source.groupText === 'string'
+      ? source.groupText.trim().slice(0, MAX_GROUP_TEXT_LEN)
+      : DEFAULT_CONFIG.groupText,
+    groupTip: typeof source.groupTip === 'string'
+      ? source.groupTip.trim().slice(0, MAX_TIP_LEN)
+      : DEFAULT_CONFIG.groupTip,
+    qrFileId: typeof source.qrFileId === 'string' ? source.qrFileId.trim().slice(0, MAX_FILE_ID_LEN) : '',
+    showQr: source.showQr !== false
   }
 }
 
@@ -260,6 +275,10 @@ function packConfig(raw) {
     message: config.message,
     windows: config.windows,
     datesOverride: config.datesOverride,
+    groupText: config.groupText,
+    groupTip: config.groupTip,
+    qrFileId: config.qrFileId,
+    showQr: config.showQr,
     isOpen: raw && typeof raw.isOpen === 'boolean' ? raw.isOpen : undefined,
     lastToggleReason: (raw && raw.lastToggleReason) || '',
     lastToggleTime: toStr(raw && raw.lastToggleTime),

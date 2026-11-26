@@ -28,6 +28,10 @@ const CONFIG_DOC_ID = 'open_time'
 const DAY_MS = 24 * 60 * 60 * 1000
 const BJ_OFFSET = 8 * 60 * 60 * 1000 // 北京时间相对 UTC 的偏移
 
+// closed 页内容默认值：数据库未配置这些字段时使用，前端无需发版即可改用云端配置
+const DEFAULT_GROUP_TEXT = '请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放'
+const DEFAULT_GROUP_TIP = '长按二维码可保存或识别'
+
 // 默认配置：每晚 21:00 - 23:00（北京时间），全周生效
 // 数据库里还没有配置时会使用该默认值，保证功能开箱即用
 const DEFAULT_CONFIG = {
@@ -36,7 +40,11 @@ const DEFAULT_CONFIG = {
   windows: [
     { days: [1, 2, 3, 4, 5, 6, 7], start: '21:00', end: '23:00' }
   ],
-  datesOverride: {}
+  datesOverride: {},
+  groupText: DEFAULT_GROUP_TEXT,
+  groupTip: DEFAULT_GROUP_TIP,
+  qrFileId: '',
+  showQr: true
 }
 
 // 短缓存：避免首页 3 秒轮询把云函数调用量打满
@@ -196,11 +204,22 @@ function computeStatus(nowTs, config) {
     }
   }
 
+  const groupText = (typeof config.groupText === 'string' && config.groupText.trim())
+    ? config.groupText : DEFAULT_GROUP_TEXT
+  const groupTip = (typeof config.groupTip === 'string' && config.groupTip.trim())
+    ? config.groupTip : DEFAULT_GROUP_TIP
+  const qrFileId = typeof config.qrFileId === 'string' ? config.qrFileId.trim() : ''
+  const showQr = config.showQr !== false
+
   return {
     isOpen,
     enabled: true,
     reason,
     message,
+    groupText,
+    groupTip,
+    qrFileId,
+    showQr,
     nextOpenTime: nextOpen ? nextOpen.startTs : null,
     nextCloseTime: openInterval ? openInterval.endTs : null,
     nextOpenTimeStr: nextOpen ? formatBJ(nextOpen.startTs).slice(11, 16) : '',

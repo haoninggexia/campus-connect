@@ -12,10 +12,12 @@
       <text class="schedule-val">{{scheduleText}}</text>
     </view>
 
-    <view class="wechat-group">
-      <view class="wechat-group-text">请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放</view>
-      <image class="wechat-group-qr" src="/image/wechat-group-qr.jpg" mode="widthFix" show-menu-by-longpress bindtap="onPreviewQr" />
-      <view class="wechat-group-tip">长按二维码可保存或识别</view>
+    <view class="wechat-group" wx:if="{{groupText || showQr}}">
+      <view class="wechat-group-text" wx:if="{{groupText}}">{{groupText}}</view>
+      <image class="wechat-group-qr" wx:if="{{showQr}}"
+        src="{{qrUrl || '/image/wechat-group-qr.jpg'}}" mode="widthFix"
+        show-menu-by-longpress bindtap="onPreviewQr" />
+      <view class="wechat-group-tip" wx:if="{{showQr && groupTip}}">{{groupTip}}</view>
     </view>
 
     <button class="refresh-btn" bindtap="onManualRefresh" loading="{{checking}}" hover-class="none">
