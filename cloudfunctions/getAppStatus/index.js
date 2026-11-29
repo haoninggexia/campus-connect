@@ -200,7 +200,7 @@ function computeStatus(nowTs, config) {
     } else if (config.message) {
       message = config.message
     } else {
-      message = '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--齐鲁师范学院！'
+      message = '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--山东医药技师学院！'
     }
   }
 
@@ -208,7 +208,6 @@ function computeStatus(nowTs, config) {
     ? config.groupText : DEFAULT_GROUP_TEXT
   const groupTip = (typeof config.groupTip === 'string' && config.groupTip.trim())
     ? config.groupTip : DEFAULT_GROUP_TIP
-  const qrFileId = typeof config.qrFileId === 'string' ? config.qrFileId.trim() : ''
   const showQr = config.showQr !== false
 
   return {
@@ -218,7 +217,6 @@ function computeStatus(nowTs, config) {
     message,
     groupText,
     groupTip,
-    qrFileId,
     showQr,
     nextOpenTime: nextOpen ? nextOpen.startTs : null,
     nextCloseTime: openInterval ? openInterval.endTs : null,
@@ -256,6 +254,32 @@ async function loadConfig() {
   }
 }
 
+// 服务端把二维码 fileID 转成临时 URL 后统一下发。
+// 转换在小范围内缓存，避免每次请求都调用 getTempFileURL；URL 过期前刷新。
+let _qrUrlCache = { fileId: '', url: '', expireAt: 0 }
+const QR_URL_TTL = 45 * 60 * 1000 // 临时 URL 通常 2 小时有效，45 分钟刷新留余量
+
+async function resolveQrUrl(fileId) {
+  if (!fileId) return ''
+  const now = Date.now()
+  if (_qrUrlCache.fileId === fileId && _qrUrlCache.url && now < _qrUrlCache.expireAt) {
+    return _qrUrlCache.url
+  }
+  try {
+    const res = await cloud.getTempFileURL({ fileList: [fileId] })
+    const item = res && res.fileList && res.fileList[0]
+    const url = item && item.tempFileURL
+    if (url) {
+      _qrUrlCache = { fileId, url, expireAt: now + QR_URL_TTL }
+      return url
+    }
+    console.warn('[getAppStatus] 二维码 getTempFileURL 未返回 URL:', fileId, res)
+  } catch (e) {
+    console.error('[getAppStatus] 二维码 getTempFileURL 失败:', fileId, e)
+  }
+  return ''
+}
+
 exports.main = async (event = {}) => {
   const now = Date.now()
 
@@ -271,11 +295,16 @@ exports.main = async (event = {}) => {
   const config = await loadConfig()
   const status = computeStatus(now, config)
 
+  const qrFileId = typeof config.qrFileId === 'string' ? config.qrFileId.trim() : ''
+  const qrUrl = status.isOpen ? '' : await resolveQrUrl(qrFileId)
+
   const result = Object.assign({
     code: 0,
     serverTime: now,
     serverTimeStr: formatBJ(now),
-    cached: false
+    cached: false,
+    qrUrl,
+    qrConfigured: !!qrFileId
   }, status)
 
   _cache = { at: now, data: result }

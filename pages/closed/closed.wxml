@@ -14,10 +14,11 @@
 
     <view class="wechat-group" wx:if="{{groupText || showQr}}">
       <view class="wechat-group-text" wx:if="{{groupText}}">{{groupText}}</view>
-      <image class="wechat-group-qr" wx:if="{{showQr}}"
-        src="{{qrUrl || '/image/wechat-group-qr.jpg'}}" mode="widthFix"
+      <image class="wechat-group-qr" wx:if="{{showQr && qrUrl}}"
+        src="{{qrUrl}}" mode="widthFix"
         show-menu-by-longpress bindtap="onPreviewQr" />
-      <view class="wechat-group-tip" wx:if="{{showQr && groupTip}}">{{groupTip}}</view>
+      <view class="wechat-group-tip" wx:if="{{showQr && qrUrl && groupTip}}">{{groupTip}}</view>
+      <view class="wechat-group-tip" wx:if="{{showQr && qrConfigured && !qrUrl}}">二维码加载失败，请稍后刷新重试</view>
     </view>
 
     <button class="refresh-btn" bindtap="onManualRefresh" loading="{{checking}}" hover-class="none">

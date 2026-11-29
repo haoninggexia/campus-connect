@@ -14,10 +14,9 @@ Page({
     groupText: '',
     groupTip: '',
     showQr: false,
-    qrUrl: ''
+    qrUrl: '',
+    qrConfigured: false
   },
-
-  _qrFileId: '',
 
   onLoad() {
     this._serverOffset = 0 // 服务端时间 - 本地时间
@@ -97,40 +96,16 @@ Page({
   applyClosedStatus(status) {
     this.setData({
       loaded: true,
-      message: status.message || '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--齐鲁师范学院！',
+      message: status.message || '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--山东医药技师学院！',
       scheduleText: status.todayWindowsText || '',
       nextOpenTime: status.nextOpenTime || 0,
       groupText: status.groupText || '',
       groupTip: status.groupTip || '',
-      showQr: status.showQr !== false
+      showQr: status.showQr !== false,
+      qrUrl: status.qrUrl || '',
+      qrConfigured: !!status.qrConfigured
     })
-    this.resolveQrUrl(status.qrFileId || '')
     this.startTimers()
-  },
-
-  // 云端 fileID 转临时 URL（可随时在管理页换图，无需发版）；未配置则用内置图片
-  resolveQrUrl(fileId) {
-    const LOCAL_QR = '/image/wechat-group-qr.jpg'
-    if (!fileId) {
-      this._qrFileId = ''
-      if (this.data.qrUrl !== LOCAL_QR) this.setData({ qrUrl: LOCAL_QR })
-      return
-    }
-    if (fileId === this._qrFileId && this.data.qrUrl) return
-
-    this._qrFileId = fileId
-    wx.cloud.getTempFileURL({
-      fileList: [fileId],
-      success: (res) => {
-        const item = res && res.fileList && res.fileList[0]
-        const url = item && item.tempFileURL
-        if (url && this._qrFileId === fileId) this.setData({ qrUrl: url })
-      },
-      fail: (err) => {
-        console.warn('二维码 fileID 转 URL 失败，使用内置图片:', err)
-        if (this._qrFileId === fileId) this.setData({ qrUrl: LOCAL_QR })
-      }
-    })
   },
 
   startTimers() {
@@ -181,7 +156,8 @@ Page({
 
   // 点击二维码 -> 预览大图（可长按保存/识别）
   onPreviewQr() {
-    const url = this.data.qrUrl || '/image/wechat-group-qr.jpg'
+    const url = this.data.qrUrl
+    if (!url) return
     wx.previewImage({ current: url, urls: [url] })
   },
 

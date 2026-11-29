@@ -1,0 +1,11 @@
+{
+  "name": "getMiniLink",
+  "version": "1.0.0",
+  "description": "生成小程序跳转链接（Short Link / URL Link / URL Scheme）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  },
+  "author": "",
+  "license": "ISC"
+}
