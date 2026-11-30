@@ -424,11 +424,20 @@ Page({
 
     const index = e.detail.value;
     const gender = this.data.genderOptions[index];
-    this.setData({
-      'userInfo.gender': gender,
-      genderLocked: true // 选定后立即锁定，避免保存期间被再次修改
+    wx.showModal({
+      title: '性别选择提醒',
+      content: `你选择了「${gender}」，性别选定后无法更改，请确认是否提交？`,
+      confirmText: '确认',
+      cancelText: '取消',
+      success: (res) => {
+        if (!res.confirm) return;
+        this.setData({
+          'userInfo.gender': gender,
+          genderLocked: true // 确认后立即锁定，避免保存期间被再次修改
+        });
+        this._autoSave(true);
+      }
     });
-    this._autoSave(true);
   },
 
   /**
