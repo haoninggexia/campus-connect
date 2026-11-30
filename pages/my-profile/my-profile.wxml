@@ -1,5 +1,13 @@
 <!--pages/my-profile/my-profile.wxml-->
-<view class="container">
+<view class="container" style="padding-top: {{statusBarHeight + navBarHeight + 10}}px;">
+  <!-- 自定义导航栏：右上角保存按钮 -->
+  <view class="custom-nav" style="padding-top: {{statusBarHeight}}px;">
+    <view class="nav-content" style="height: {{navBarHeight}}px; padding-right: {{navRightSpace}}px;">
+      <text class="nav-title">我的</text>
+      <button class="nav-save-btn" bindtap="onSaveProfile">保存个人资料</button>
+    </view>
+  </view>
+
   <!-- 顶部卡片 -->
   <view class="profile-card">
     <view class="avatar-wrapper" bindtap="onChooseAvatar">
@@ -101,6 +109,10 @@
     <view class="tip-item">
       <text class="tip-icon">💡</text>
       <text class="tip-text">性别一旦选择将无法修改，请谨慎选择</text>
+    </view>
+    <view class="tip-item">
+      <text class="tip-icon">💡</text>
+      <text class="tip-text">资料修改后请点击右上角「保存个人资料」按钮保存</text>
     </view>
   </view>
 </view>

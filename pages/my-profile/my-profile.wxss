@@ -8,6 +8,52 @@
   overflow-x: hidden;
 }
 
+/* 自定义导航栏 */
+.custom-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: #0a0a12;
+  box-shadow: 0 2rpx 20rpx rgba(0, 255, 255, 0.15);
+}
+
+.nav-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 20rpx;
+  box-sizing: border-box;
+}
+
+.nav-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #f0f0ff;
+  text-shadow: 0 0 15rpx rgba(0, 255, 255, 0.5);
+}
+
+.nav-save-btn {
+  margin: 0;
+  padding: 0 16rpx;
+  min-height: 0;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 13px;
+  font-weight: 800;
+  color: #020010;
+  background: linear-gradient(135deg, #00ffff 0%, #7b2fff 50%, #ff00ff 100%);
+  border-radius: 28rpx;
+  box-shadow:
+    0 0 12rpx rgba(0, 255, 255, 0.5),
+    0 0 24rpx rgba(255, 0, 255, 0.3);
+}
+
+.nav-save-btn::after {
+  border: none;
+}
+
 /* 个人信息卡片 */
 .profile-card {
   background: rgba(10, 10, 30, 0.85);

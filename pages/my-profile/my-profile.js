@@ -13,13 +13,14 @@ Page({
     savedCustomAvatar: null, // 已保存到云存储的头像 cloud:// 路径
     gradeOptions: ['2015级', '2016级', '2017级', '2018级', '2019级', '2020级', '2021级', '2022级', '2023级', '2024级', '2025级', '2026级', '2027级'], // 年级选项
     genderOptions: ['男', '女'], // 性别选项
-    genderLocked: false // 性别是否已锁定（选定后不可修改）
+    genderLocked: false, // 性别是否已锁定（选定后不可修改）
+    statusBarHeight: 20, // 状态栏高度（px）
+    navBarHeight: 44, // 导航栏内容高度（px）
+    navRightSpace: 100 // 右侧留给胶囊按钮的空间（px）
   },
 
-  // 自动保存相关
-  _saveTimer: null,
+  // 防止重复保存
   _saving: false,
-  _pendingSave: false,
 
   /**
    * 获取照片显示URL
@@ -62,28 +63,31 @@ Page({
     }
   },
 
-  onHide() {
-    this.flushPendingSave();
-  },
+  /**
+   * 计算自定义导航栏尺寸，避开状态栏和右上角胶囊按钮
+   */
+  initNavBarMetrics() {
+    const systemInfo = wx.getSystemInfoSync();
+    const statusBarHeight = systemInfo.statusBarHeight || 20;
+    let navBarHeight = 44;
+    let navRightSpace = 100;
 
-  onUnload() {
-    this.flushPendingSave();
-  },
-
-  // 离开页面时把尚未落盘的编辑立即保存，避免防抖期内退出丢失内容
-  flushPendingSave() {
-    if (this._saveTimer) {
-      clearTimeout(this._saveTimer);
-      this._saveTimer = null;
-      this._autoSave(true);
-    } else if (this._saving) {
-      this._pendingSave = true;
+    if (typeof wx.getMenuButtonBoundingClientRect === 'function') {
+      const menuButton = wx.getMenuButtonBoundingClientRect();
+      if (menuButton && menuButton.width) {
+        navBarHeight = (menuButton.bottom - menuButton.top) + (menuButton.top - statusBarHeight) * 2;
+        navRightSpace = systemInfo.windowWidth - menuButton.left + 8;
+      }
     }
+
+    this.setData({ statusBarHeight, navBarHeight, navRightSpace });
   },
 
   onLoad() {
     // 检查登录状态，未登录则跳转到登录页
     if (!this.checkLogin()) return;
+
+    this.initNavBarMetrics();
 
     // 获取当前用户信息
     const userInfo = wx.getStorageSync('user_info') || {};
@@ -230,7 +234,6 @@ Page({
         'userInfo.customAvatar': tempFile,
         tempAvatarUrl: null // 清空临时链接
       });
-      this._autoSave(true);
     };
 
     const chooseFail = (err) => {
@@ -269,7 +272,6 @@ Page({
             'userInfo.customAvatar': tempFile,
             tempAvatarUrl: null // 清空临时链接
           });
-          this._autoSave(true);
         },
         fail: chooseFail
       });
@@ -300,7 +302,6 @@ Page({
         selectedPhotos: newPhotos,
         tempPhotoUrls: newTempUrls
       });
-      this._autoSave(true);
     };
 
     const chooseFail = (err) => {
@@ -340,7 +341,6 @@ Page({
             selectedPhotos: newPhotos,
             tempPhotoUrls: newTempUrls
           });
-          this._autoSave(true);
         },
         fail: chooseFail
       });
@@ -363,7 +363,6 @@ Page({
       tempPhotoUrls: newTempUrls,
       savedPhotos: newSavedPhotos
     });
-    this._autoSave(true);
   },
 
   /**
@@ -395,7 +394,6 @@ Page({
       'userInfo.bio': bio,
       bioLength: bio.length
     });
-    this._autoSave();
   },
 
   /**
@@ -406,7 +404,6 @@ Page({
     this.setData({
       'userInfo.nickName': nickname
     });
-    this._autoSave();
   },
 
   /**
@@ -433,9 +430,8 @@ Page({
         if (!res.confirm) return;
         this.setData({
           'userInfo.gender': gender,
-          genderLocked: true // 确认后立即锁定，避免保存期间被再次修改
+          genderLocked: true // 确认后锁定，点击「保存个人资料」时写入云端
         });
-        this._autoSave(true);
       }
     });
   },
@@ -449,7 +445,6 @@ Page({
     this.setData({
       'userInfo.grade': grade
     });
-    this._autoSave(true);
   },
 
   /**
@@ -483,38 +478,14 @@ Page({
   },
 
   /**
-   * 自动保存（带防抖）
-   * @param {boolean} immediate - 是否立即保存（图片/选择类操作），否则延迟3秒防抖
+   * 保存个人信息（点击右上角「保存个人资料」按钮触发）
    */
-  _autoSave(immediate = false) {
-    if (this._saveTimer) {
-      clearTimeout(this._saveTimer);
-    }
-    if (immediate) {
-      if (this._saving) {
-        this._pendingSave = true;
-      } else {
-        this.onSaveProfile(false);
-      }
-    } else {
-      this._saveTimer = setTimeout(() => {
-        this.onSaveProfile(false);
-      }, 3000);
-    }
-  },
-
-  /**
-   * 保存个人信息
-   * @param {boolean} showToast - 是否显示保存提示，自动保存时为false
-   */
-  async onSaveProfile(showToast = true) {
-    // 防止并发保存
+  async onSaveProfile() {
+    // 防止重复保存
     if (this._saving) return;
     this._saving = true;
 
-    if (showToast) {
-      wx.showLoading({ title: '保存中...' });
-    }
+    wx.showLoading({ title: '保存中...' });
 
     try {
       const userInfo = this.data.userInfo;
@@ -600,63 +571,36 @@ Page({
       storedUserInfo.gender = userInfo.gender || ''; // 更新本地存储的性别
       wx.setStorageSync('user_info', storedUserInfo);
 
-      // 更新本地显示：显式保存时保持原样等 loadUserProfile 刷新；自动保存时合并更新
-      const compactUploaded = uploadedPhotos.filter(p => p && typeof p === 'string' && p.trim() !== '');
-      const setDataUpdates = {
+      // 更新本地显示，等待 loadUserProfile 用云端数据刷新
+      this.setData({
         'userInfo.customAvatar': customAvatar,
         savedCustomAvatar: customAvatar,
-        savedPhotos: compactUploaded
-      };
-      if (!showToast) {
-        // 合并策略：已上传的换用 cloud:// URL，保留保存期间用户新增的临时文件
-        const currentPhotos = this.data.selectedPhotos;
-        const mergedPhotos = [...currentPhotos];
-        for (let i = 0; i < uploadedPhotos.length; i++) {
-          const url = uploadedPhotos[i];
-          if (url && typeof url === 'string' && url.trim() !== '') {
-            mergedPhotos[i] = url;
-          }
-        }
-        // 过滤空值生成紧凑数组
-        setDataUpdates.selectedPhotos = mergedPhotos.filter(p => p && typeof p === 'string' && p.trim() !== '');
-      }
-      this.setData(setDataUpdates);
+        savedPhotos: compactPhotos
+      });
 
-      if (showToast) {
-        wx.hideLoading();
-        wx.showToast({
-          title: '保存成功',
-          icon: 'success'
-        });
-      }
+      wx.hideLoading();
+      wx.showToast({
+        title: '保存成功',
+        icon: 'success'
+      });
 
       // 清空临时文件
       this.setData({
         tempAvatar: null
       });
 
-      // 只有显式保存才重新加载资料（自动保存直接用 cloud:// URL）
-      if (showToast) {
-        setTimeout(() => {
-          this.loadUserProfile();
-        }, 500);
-      }
+      setTimeout(() => {
+        this.loadUserProfile();
+      }, 500);
     } catch (e) {
-      if (showToast) wx.hideLoading();
+      wx.hideLoading();
       console.error('保存失败', e);
-      if (showToast) {
-        wx.showToast({
-          title: '保存失败，请重试',
-          icon: 'none'
-        });
-      }
+      wx.showToast({
+        title: '保存失败，请重试',
+        icon: 'none'
+      });
     } finally {
       this._saving = false;
-      // 如果保存期间有新的修改被跳过，现在重试
-      if (this._pendingSave) {
-        this._pendingSave = false;
-        this._autoSave(true);
-      }
     }
   },
 
