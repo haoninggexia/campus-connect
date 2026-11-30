@@ -1,13 +1,11 @@
-import {getIMHandlerFactory} from "../libs/im-sdk/im-factory";
-
 export default class AppIMDelegate {
     constructor(app) {
         this._app = app;
         this._initialized = false;
+        this.iIMHandler = null;
     }
 
     onLaunch(options) {
-        this.iIMHandler = getIMHandlerFactory;
         console.log('AppIMDelegate初始化');
     }
 
@@ -30,7 +28,7 @@ export default class AppIMDelegate {
             this._initialized = true;
 
             try {
-                this.iIMHandler.createConnection({options: {}});
+                this.getIMHandlerDelegate().createConnection({options: {}});
             } catch (e) {
                 console.error('创建TIM连接失败', e);
                 this._initialized = false;
@@ -48,6 +46,10 @@ export default class AppIMDelegate {
     }
 
     getIMHandlerDelegate() {
+        if (!this.iIMHandler) {
+            const {getIMHandlerFactory} = require("../libs/im-sdk/im-factory");
+            this.iIMHandler = getIMHandlerFactory();
+        }
         return this.iIMHandler;
     }
 

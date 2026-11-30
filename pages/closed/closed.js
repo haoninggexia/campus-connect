@@ -1,7 +1,7 @@
 // pages/closed/closed.js
 // 启动状态页：未到开放时段时展示倒计时与提示语；到点自动放行进入首页。
 // 放行判定一律以服务端 getAppStatus 返回的 isOpen 为准，本地时间仅用于倒计时展示。
-const POLL_INTERVAL = 20 * 1000
+const POLL_INTERVAL = 60 * 1000
 
 Page({
   data: {
@@ -115,7 +115,6 @@ Page({
     }
     if (!this._pollTimer) {
       this._pollTimer = setInterval(() => {
-        this._needForce = true
         this.checkStatus()
       }, POLL_INTERVAL)
     }

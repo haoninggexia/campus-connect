@@ -29,20 +29,6 @@ Page({
      * 生命周期函数--监听页面加载
      */
     onLoad(options) {
-        // ==================== 临时诊断代码（排查完可整段删除） ====================
-        // 拦截 setData，记录所有对 onlineCount 的写入及其调用来源
-        const originalSetData = this.setData.bind(this);
-        this.setData = (data, callback) => {
-            if (data && Object.prototype.hasOwnProperty.call(data, 'onlineCount')) {
-                const stack = (new Error().stack || '').split('\n').slice(1, 4).join(' <- ');
-                console.log('[online诊断] 写入 onlineCount =', data.onlineCount,
-                    '| 虚拟基数 =', this._fakeOnline,
-                    '| 真实人数 =', this._realOnline,
-                    '| 来源 =', stack);
-            }
-            return originalSetData(data, callback);
-        };
-        // ==================== 临时诊断代码结束 ====================
     },
 
     toChat(e) {
@@ -167,14 +153,13 @@ Page({
         return Math.floor(Math.random() * (max - min + 1)) + min;
     },
 
-    // 启动虚拟在线人数：虚拟基数稳定在“二十几人”，每分钟变化 3-4 人，并叠加真实人数
+    // 启动虚拟在线人数：虚拟基数稳定在"二十几人"，每分钟变化 3-4 人，并叠加真实人数
     startFakeOnline() {
         // 初始化一个二十几人的基数，只在首次进入时生成
         if (typeof this._fakeOnline !== 'number') {
             this._fakeOnline = this.randomInt(22, 27);
         }
         // 立即展示（虚拟基数 + 真实人数），避免首帧出现 0 或 1
-        console.log('[online诊断] startFakeOnline 虚拟基数 =', this._fakeOnline, '| 真实人数 =', this._realOnline);
         this.setData({ onlineCount: this._fakeOnline + (this._realOnline || 0) });
         // 避免重复创建定时器
         if (this._fakeOnlineTimer) return;
@@ -197,7 +182,6 @@ Page({
         next = Math.max(20, Math.min(29, next));
         this._fakeOnline = next;
         // 展示 = 虚拟基数 + 真实人数
-        console.log('[online诊断] 每分钟变化：新虚拟基数 =', next, '| 真实人数 =', this._realOnline);
         this.setData({ onlineCount: next + (this._realOnline || 0) });
     },
 
@@ -290,8 +274,6 @@ Page({
                     university: this.data.currentUniversity
                 }
             });
-
-            console.log('[online诊断] 云函数 getAvailableRooms 返回原始 onlineCount =', res && res.result && res.result.onlineCount);
 
             if (res.result && res.result.code === 0) {
                 // 开放时间门禁：服务端判定已关闭 → 立即提示并回到状态页

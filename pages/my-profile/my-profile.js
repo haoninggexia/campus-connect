@@ -62,6 +62,25 @@ Page({
     }
   },
 
+  onHide() {
+    this.flushPendingSave();
+  },
+
+  onUnload() {
+    this.flushPendingSave();
+  },
+
+  // 离开页面时把尚未落盘的编辑立即保存，避免防抖期内退出丢失内容
+  flushPendingSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+      this._autoSave(true);
+    } else if (this._saving) {
+      this._pendingSave = true;
+    }
+  },
+
   onLoad() {
     // 检查登录状态，未登录则跳转到登录页
     if (!this.checkLogin()) return;
@@ -456,7 +475,7 @@ Page({
 
   /**
    * 自动保存（带防抖）
-   * @param {boolean} immediate - 是否立即保存（图片/选择类操作），否则延迟800ms防抖
+   * @param {boolean} immediate - 是否立即保存（图片/选择类操作），否则延迟3秒防抖
    */
   _autoSave(immediate = false) {
     if (this._saveTimer) {
@@ -471,7 +490,7 @@ Page({
     } else {
       this._saveTimer = setTimeout(() => {
         this.onSaveProfile(false);
-      }, 800);
+      }, 3000);
     }
   },
 

@@ -48,8 +48,10 @@ const DEFAULT_CONFIG = {
 }
 
 // 短缓存：避免首页 3 秒轮询把云函数调用量打满
+// 注意：getAvailableRooms 自带独立的 10 秒状态缓存，这里延长到 30 秒只影响
+// sendMessage / enterRoom 内部不带 force 的嵌套调用，不改变房间列表的开门感知
 let _cache = { at: 0, data: null }
-const CACHE_TTL = 10 * 1000
+const CACHE_TTL = 30 * 1000
 
 function pad2(n) {
   return n < 10 ? '0' + n : '' + n
@@ -266,7 +268,11 @@ async function resolveQrUrl(fileId) {
     return _qrUrlCache.url
   }
   try {
-    const res = await cloud.getTempFileURL({ fileList: [fileId] })
+    // 防止二维码转换卡住整个云函数（closed 页首屏强依赖此返回值）
+    const res = await Promise.race([
+      cloud.getTempFileURL({ fileList: [fileId] }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('getTempFileURL timeout')), 3000))
+    ])
     const item = res && res.fileList && res.fileList[0]
     const url = item && item.tempFileURL
     if (url) {

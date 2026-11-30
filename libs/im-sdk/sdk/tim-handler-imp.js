@@ -1,7 +1,15 @@
 import IIMHandler from "../interface/i-im-handler";
-// 直接加载项目根目录的 TIM SDK 文件（不再依赖 miniprogram_npm / 构建 npm）
-const TIM = require('../../../tim-wx.js');
-console.log('TIM SDK版本:', TIM.VERSION || 'unknown');
+
+// TIM SDK 约 600KB，改为惰性加载：只有真正建立 IM 连接时才同步 require，
+// 避免 App 注册阶段解析大文件拖慢启动（真机调试握手对启动耗时敏感）
+let TIM = null
+function getTIM() {
+    if (!TIM) {
+        TIM = require('../../../tim-wx.js')
+        console.log('TIM SDK版本:', TIM.VERSION || 'unknown')
+    }
+    return TIM
+}
 
 /**
  * 腾讯云IM实现类
@@ -22,6 +30,8 @@ export default class TIMHandlerImp extends IIMHandler {
      */
     createConnection({options}) {
         console.log('TIMHandlerImp.createConnection被调用');
+
+        getTIM()
 
         // 读取TIM配置
         const timConfig = require('../../../utils/tim-config.js').default;

@@ -1,6 +1,4 @@
 //app.js
-import AppIMDelegate from "./delegate/app-im-delegate";
-
 App({
     globalData: {
         userInfo: {},
@@ -16,6 +14,11 @@ App({
         }
     },
     getIMHandler() {
+        if (!this.appIMDelegate) {
+            const AppIMDelegate = require("./delegate/app-im-delegate").default;
+            this.appIMDelegate = new AppIMDelegate(this);
+            this.appIMDelegate.onLaunch({});
+        }
         return this.appIMDelegate.getIMHandlerDelegate();
     },
     onLaunch(options) {
@@ -32,13 +35,14 @@ App({
             console.log('云开发初始化成功，环境ID:', this.globalData.cloudEnv);
         }
 
-        // 启动在线状态心跳上报
-        this.startHeartbeat();
+        // 首屏就绪后再做非必要初始化，避免冷启动瞬间并发请求拖慢调试通道建立
+        setTimeout(() => {
+            this.startHeartbeat();
+            this.getUserLocation();
+        }, 3000);
 
-        // 获取用户位置（首次登录时获取）
-        this.getUserLocation();
-
-        // 初始化IM委托
+        // 初始化IM委托（SDK 在首次真正需要时才加载，避免拖慢启动）
+        const AppIMDelegate = require("./delegate/app-im-delegate").default;
         this.appIMDelegate = new AppIMDelegate(this);
         this.appIMDelegate.onLaunch(options);
     },
@@ -66,8 +70,8 @@ App({
     },
     onShow(options) {
         this.appIMDelegate.onShow(options);
-        // 回到前台时恢复在线心跳
-        this.startHeartbeat();
+        // 回到前台时恢复在线心跳（延迟，避免与首屏加载抢占资源）
+        setTimeout(() => this.startHeartbeat(), 1000);
     },
 
     // 在线状态心跳：定期上报用户在线
@@ -89,7 +93,7 @@ App({
         };
 
         sendHeartbeat();
-        this._heartbeatTimer = setInterval(sendHeartbeat, 20000); // 每20秒上报一次
+        this._heartbeatTimer = setInterval(sendHeartbeat, 50000); // 每50秒上报一次（在线判定阈值为60秒，留10秒余量）
     },
 
     // 停止在线状态心跳

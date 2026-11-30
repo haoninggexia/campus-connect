@@ -1,14 +1,10 @@
 {
   "pages": [
     "pages/closed/closed",
-    "pages/school-email/school-email",
     "pages/chat-list/chat-list",
     "pages/auth/auth",
     "pages/chat-tim/chat-tim",
     "pages/my-profile/my-profile",
-    "pages/chat/chat",
-    "pages/chat-input/chat-input",
-    "pages/rooms-list/rooms-list",
     "pages/chat-room/chat-room",
     "pages/font-size/font-size",
     "pages/admin-config/admin-config",
