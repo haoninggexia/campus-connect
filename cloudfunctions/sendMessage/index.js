@@ -7,9 +7,9 @@ const db = cloud.database()
 const _ = db.command
 
 // ---- 开放时间门禁（服务端兜底）----
-async function getClosedStatus() {
+async function getClosedStatus(envVersion) {
   try {
-    const res = await cloud.callFunction({ name: 'getAppStatus', data: {} })
+    const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
     const status = (res && res.result) || null
     if (status && status.code === 0 && status.enabled && !status.isOpen) {
       return status
@@ -116,14 +116,14 @@ async function submitMediaCheck(openid, fileID, mediaType) {
  */
 exports.main = async (event, context) => {
   const wxContext = cloud.getWXContext()
-  const { roomId, message } = event
+  const { roomId, message, envVersion } = event
 
-  console.log('sendMessage收到参数:', { roomId, message })
+  console.log('sendMessage收到参数:', { roomId, message, envVersion })
   console.log('位置信息详情:', message.location)
 
   try {
     // 开放时间强校验：未开放时拒绝发送消息
-    const closed = await getClosedStatus()
+    const closed = await getClosedStatus(envVersion)
     if (closed) {
       return {
         code: 403,

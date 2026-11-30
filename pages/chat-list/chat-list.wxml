@@ -34,7 +34,10 @@
 
   <!-- 房间列表 -->
   <view class="rooms-section">
-    <text class="refresh-tip" wx:if="{{loading}}" style="display:block;text-align:center;padding:10rpx 0;">刷新中...</text>
+    <view class="refresh-row">
+      <text class="refresh-tip" wx:if="{{loading}}" style="display:block;padding:10rpx 0;">刷新中...</text>
+      <text class="refresh-btn" bindtap="onRefreshRooms">⟳ 刷新列表</text>
+    </view>
     <view class="rooms-list">
       <view class="room-item {{item.genderClass}}" wx:for="{{rooms}}" wx:key="_id" bindtap="onEnterRoom" data-roomid="{{item._id}}">
         <view class="room-header">

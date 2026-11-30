@@ -10,14 +10,26 @@ const _ = db.command
 // 复用 getAppStatus 的判定逻辑，本函数内部做 10 秒缓存，避免 3 秒轮询放大调用量
 let _statusCache = { at: 0, status: null }
 const STATUS_CACHE_TTL = 10 * 1000
+const REVIEW_ENVS = ['develop', 'trial']
 
-async function getOpenStatus() {
+async function getOpenStatus(envVersion) {
+  // 审核/体验环境：实时向 getAppStatus 确认，不吃本地缓存，避免被正式版“未开放”结果污染
+  if (REVIEW_ENVS.indexOf(envVersion) !== -1) {
+    try {
+      const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
+      return (res && res.result) || null
+    } catch (e) {
+      console.warn('[gate] 审核环境获取开放状态失败，默认放行:', e)
+      return null
+    }
+  }
+
   const now = Date.now()
   if (_statusCache.status && now - _statusCache.at < STATUS_CACHE_TTL) {
     return _statusCache.status
   }
   try {
-    const res = await cloud.callFunction({ name: 'getAppStatus', data: {} })
+    const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
     const status = (res && res.result) || null
     if (status && status.code === 0) {
       _statusCache = { at: now, status }
@@ -36,10 +48,10 @@ async function getOpenStatus() {
  */
 exports.main = async (event, context) => {
   try {
-    const { university } = event
+    const { university, envVersion } = event
 
     // 开放时间兜底：未开放时直接返回空列表 + 状态，前端据此弹窗并返回状态页
-    const openStatus = await getOpenStatus()
+    const openStatus = await getOpenStatus(envVersion)
     if (openStatus && openStatus.enabled && !openStatus.isOpen) {
       return {
         code: 0,

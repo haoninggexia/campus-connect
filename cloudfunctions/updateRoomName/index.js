@@ -8,9 +8,9 @@ const db = cloud.database()
 const MAX_NAME_LENGTH = 20
 
 // ---- 开放时间门禁（服务端兜底）----
-async function getClosedStatus() {
+async function getClosedStatus(envVersion) {
   try {
-    const res = await cloud.callFunction({ name: 'getAppStatus', data: {} })
+    const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
     const status = (res && res.result) || null
     if (status && status.code === 0 && status.enabled && !status.isOpen) {
       return status
@@ -44,10 +44,10 @@ async function checkNameSecure(openid, name) {
  * 仅房间内成员（user1 / user2）可修改
  */
 exports.main = async (event, context) => {
-  const { roomId, roomName, userID } = event
+  const { roomId, roomName, userID, envVersion } = event
 
   try {
-    const closed = await getClosedStatus()
+    const closed = await getClosedStatus(envVersion)
     if (closed) {
       return {
         code: 403,

@@ -286,8 +286,42 @@ async function resolveQrUrl(fileId) {
   return ''
 }
 
+// 审核/体验环境放行：提审默认使用 develop，trial 为体验版；release 用户不受影响
+const REVIEW_ENVS = ['develop', 'trial']
+
+function reviewOpenResult(nowTs) {
+  return {
+    code: 0,
+    isOpen: true,
+    enabled: true,
+    reason: 'review_env',
+    message: '',
+    groupText: DEFAULT_GROUP_TEXT,
+    groupTip: DEFAULT_GROUP_TIP,
+    showQr: true,
+    nextOpenTime: null,
+    nextCloseTime: null,
+    nextOpenTimeStr: '',
+    nextOpenDateStr: '',
+    todayWindowsText: '',
+    todayWindows: [],
+    reviewEnv: true,
+    serverTime: nowTs,
+    serverTimeStr: formatBJ(nowTs),
+    cached: false,
+    qrUrl: '',
+    qrConfigured: false
+  }
+}
+
 exports.main = async (event = {}) => {
   const now = Date.now()
+  const envVersion = event.envVersion || ''
+
+  // 必须放在短缓存判断之前：审核环境永远实时放行，避免被正式版缓存结果污染
+  if (REVIEW_ENVS.indexOf(envVersion) !== -1) {
+    return reviewOpenResult(now)
+  }
 
   // 非强制刷新时走短缓存
   if (!event.force && _cache.data && now - _cache.at < CACHE_TTL) {

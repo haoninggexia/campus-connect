@@ -6,6 +6,16 @@ App({
         db: null,
         cloud: null,
         userLocation: null, // 用户位置信息
+        // 小程序运行环境：develop=开发版（提审默认）、trial=体验版、release=正式版
+        // 审核/体验环境由服务端跳过开放时间限制，正式版用户不受影响
+        envVersion: (function () {
+            try {
+                const info = wx.getAccountInfoSync()
+                return (info.miniProgram && info.miniProgram.envVersion) || 'release'
+            } catch (e) {
+                return 'release'
+            }
+        })(),
         tabBar: {
             list: [
                 { pagePath: 'pages/chat-list/chat-list', text: '首页' },

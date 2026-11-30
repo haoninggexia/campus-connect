@@ -57,8 +57,8 @@ Page({
     // 加载字体大小设置
     this.loadFontSizeSettings()
 
-    // 开始轮询消息
-    this.startPolling()
+    // 建立消息实时监听（watch 推送，替代 3 秒轮询）
+    this.startWatching()
 
     // 初始化录音管理器
     this.setupRecorderManager()
@@ -121,10 +121,15 @@ Page({
   onUnload() {
     // 离开房间
     this.leaveRoom()
-    this.stopPolling()
+    this.stopWatching()
     this.clearInactivityTimer()
     this.cleanupRecorder()
     this.stopVoicePlayback()
+  },
+
+  onHide() {
+    // 页面切后台/跳转子页面时释放监听，避免浪费 watch 连接数
+    this.stopWatching()
   },
 
   onShow() {
@@ -136,6 +141,12 @@ Page({
 
     // 重新加载字体大小设置
     this.loadFontSizeSettings()
+
+    // 从子页面（如字体设置、个人资料）返回时重建监听
+    // startWatching 内部会先拉一次最新消息，这里不再重复调用 loadMessages
+    if (this.data.roomId && !this._watcher) {
+      this.startWatching()
+    }
   },
 
   // 加载字体大小设置
@@ -195,15 +206,55 @@ Page({
     return `距离 ${distance}km`
   },
 
-  // 开始轮询
-  startPolling() {
+  // 建立实时监听：watch 只负责推送变更信号，实际数据仍由 getMessages 云函数加工
+  // 这样保留服务端的临时链接生成、违规消息过滤、开放时间门禁等全部逻辑
+  startWatching() {
+    if (this._watcher) return
     this.loadMessages()
-    this.data.pollingTimer = setInterval(() => {
-      this.loadMessages()
-    }, 3000) // 每3秒刷新一次
+    try {
+      const db = wx.cloud.database()
+      this._watcher = db.collection('chat_rooms').doc(this.data.roomId).watch({
+        onChange: (snapshot) => {
+          // init 是建立监听时的初始快照，loadMessages 已拉取过，跳过避免重复刷新
+          if (snapshot && snapshot.type === 'init') return
+          this.loadMessages()
+        },
+        onError: (err) => {
+          console.error('[watch] 监听异常，降级为 5 秒轮询:', err)
+          this.stopWatching()
+          this.startPollingFallback()
+        }
+      })
+      console.log('[watch] 已建立聊天室实时监听')
+    } catch (e) {
+      console.error('[watch] 建立监听失败，降级为 5 秒轮询:', e)
+      this.startPollingFallback()
+    }
   },
 
-  // 停止轮询
+  // 关闭实时监听（同时清理可能存在的降级轮询）
+  stopWatching() {
+    if (this._watcher) {
+      try {
+        this._watcher.close()
+      } catch (e) {
+        console.warn('[watch] 关闭监听异常:', e)
+      }
+      this._watcher = null
+    }
+    this.stopPolling()
+  },
+
+  // watch 不可用时的兜底：5 秒轮询（仅在异常路径启用）
+  startPollingFallback() {
+    if (this.data.pollingTimer) return
+    this.data.pollingTimer = setInterval(() => {
+      this.loadMessages()
+    }, 5000)
+    console.log('[watch] 已启用降级轮询（5 秒）')
+  },
+
+  // 停止降级轮询
   stopPolling() {
     if (this.data.pollingTimer) {
       clearInterval(this.data.pollingTimer)
@@ -463,6 +514,7 @@ Page({
       const res = await wx.cloud.callFunction({
         name: 'sendMessage',
         data: {
+          envVersion: getApp().globalData.envVersion,
           roomId: this.data.roomId,
           message: {
             from: this.data.userInfo,
@@ -589,6 +641,7 @@ Page({
       const res = await wx.cloud.callFunction({
         name: 'sendMessage',
         data: {
+          envVersion: getApp().globalData.envVersion,
           roomId: this.data.roomId,
           message: {
             from: this.data.userInfo,
@@ -872,6 +925,7 @@ Page({
       const res = await wx.cloud.callFunction({
         name: 'sendMessage',
         data: {
+          envVersion: getApp().globalData.envVersion,
           roomId: this.data.roomId,
           message: {
             from: this.data.userInfo,
@@ -1205,6 +1259,7 @@ Page({
       const res = await wx.cloud.callFunction({
         name: 'updateRoomName',
         data: {
+          envVersion: getApp().globalData.envVersion,
           roomId: this.data.roomId,
           roomName: name,
           userID: this.data.userInfo.userID

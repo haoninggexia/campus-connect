@@ -150,6 +150,30 @@
   text-shadow: 0 0 15rpx rgba(0, 255, 255, 0.8);
 }
 
+/* 刷新行 */
+.refresh-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56rpx;
+  padding: 6rpx 20rpx 10rpx;
+}
+
+.refresh-tip {
+  font-size: 24rpx;
+  color: #00ffff;
+  margin-right: 16rpx;
+}
+
+.refresh-btn {
+  font-size: 26rpx;
+  color: #00ffff;
+  border: 2rpx solid rgba(0, 255, 255, 0.3);
+  border-radius: 30rpx;
+  padding: 8rpx 24rpx;
+  text-shadow: 0 0 10rpx rgba(0, 255, 255, 0.5);
+}
+
 /* 创建房间区域 */
 .create-room-section {
   background: rgba(10, 10, 30, 0.85);

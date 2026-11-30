@@ -7,9 +7,9 @@ const db = cloud.database()
 const _ = db.command
 
 // ---- 开放时间门禁（服务端兜底）----
-async function getClosedStatus() {
+async function getClosedStatus(envVersion) {
   try {
-    const res = await cloud.callFunction({ name: 'getAppStatus', data: {} })
+    const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
     const status = (res && res.result) || null
     if (status && status.code === 0 && status.enabled && !status.isOpen) {
       return status
@@ -26,13 +26,13 @@ async function getClosedStatus() {
  */
 exports.main = async (event, context) => {
   const wxContext = cloud.getWXContext()
-  const { roomId, university, userInfo } = event
+  const { roomId, university, userInfo, envVersion } = event
   
   try {
-    console.log('enterRoom收到参数:', { roomId, university, userInfo })
+    console.log('enterRoom收到参数:', { roomId, university, userInfo, envVersion })
 
     // 开放时间强校验：未开放时拒绝创建 / 加入房间
-    const closed = await getClosedStatus()
+    const closed = await getClosedStatus(envVersion)
     if (closed) {
       return {
         code: 403,

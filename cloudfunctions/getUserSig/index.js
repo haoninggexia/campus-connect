@@ -80,7 +80,7 @@ const SDKAppID = 1600125415
 const privateKey = 'ea53910297332a32bd3a31a364588fce29b1d58c4ce340fe73befb4e62ee5485'
 
 exports.main = async (event, context) => {
-  const { userID, expire } = event
+  const { userID, expire, envVersion } = event
 
   if (!userID) {
     return {
@@ -93,7 +93,7 @@ exports.main = async (event, context) => {
 
   // 开放时间门禁：未开放时段不下发 UserSig，用户将无法连接 IM
   try {
-    const statusRes = await cloud.callFunction({ name: 'getAppStatus', data: {} })
+    const statusRes = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
     const status = (statusRes && statusRes.result) || null
     if (status && status.code === 0 && status.enabled && !status.isOpen) {
       console.log('[gate] 当前未开放，拒绝下发 UserSig')

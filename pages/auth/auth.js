@@ -108,7 +108,7 @@ Page({
       // 7. 调用云函数获取UserSig
       const { result } = await wx.cloud.callFunction({
         name: 'getUserSig',
-        data: { userID }
+        data: { userID, envVersion: getApp().globalData.envVersion }
       })
 
       if (result.code === 0) {

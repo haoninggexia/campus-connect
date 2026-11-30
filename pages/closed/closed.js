@@ -63,7 +63,7 @@ Page({
     try {
       const res = await wx.cloud.callFunction({
         name: 'getAppStatus',
-        data: { force: !!this._needForce }
+        data: { force: !!this._needForce, envVersion: getApp().globalData.envVersion }
       })
       this._needForce = false
       const status = res && res.result

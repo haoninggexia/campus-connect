@@ -57,7 +57,8 @@ Page({
       const res = await wx.cloud.callFunction({
         name: 'getAvailableRooms',
         data: {
-          university: this.data.currentUniversity
+          university: this.data.currentUniversity,
+          envVersion: getApp().globalData.envVersion
         }
       })
 
@@ -80,7 +81,8 @@ Page({
         name: 'enterRoom',
         data: {
           university: this.data.currentUniversity,
-          userInfo: this.data.userInfo
+          userInfo: this.data.userInfo,
+          envVersion: getApp().globalData.envVersion
         }
       })
 
@@ -133,7 +135,8 @@ Page({
         data: {
           roomId,
           university: this.data.currentUniversity,
-          userInfo: this.data.userInfo
+          userInfo: this.data.userInfo,
+          envVersion: getApp().globalData.envVersion
         }
       })
 

@@ -213,8 +213,14 @@ Page({
         this.loadRooms();
         const timer = setInterval(() => {
             this.loadRooms();
-        }, 3000); // 每3秒刷新一次
+        }, 10000); // 每10秒刷新一次（房间状态变化不频繁，降低云函数调用量）
         this.data.pollingTimer = timer;
+    },
+
+    // 手动刷新：点击时立即拉取，不受 10 秒轮询间隔限制
+    onRefreshRooms() {
+        if (this.data.isPollingLoading) return;
+        this.loadRooms();
     },
 
     // 停止轮询
@@ -271,7 +277,8 @@ Page({
             const res = await wx.cloud.callFunction({
                 name: 'getAvailableRooms',
                 data: {
-                    university: this.data.currentUniversity
+                    university: this.data.currentUniversity,
+                    envVersion: getApp().globalData.envVersion
                 }
             });
 
@@ -338,7 +345,8 @@ Page({
                 name: 'enterRoom',
                 data: {
                     university: this.data.currentUniversity,
-                    userInfo: this.data.userInfo
+                    userInfo: this.data.userInfo,
+                    envVersion: getApp().globalData.envVersion
                 }
             });
 
@@ -398,6 +406,24 @@ Page({
         wx.showLoading({ title: '进入中...' });
         
         try {
+            // 列表是 10 秒前的快照：进入前实时校验房间是否仍可加入
+            const freshRes = await wx.cloud.callFunction({
+                name: 'getAvailableRooms',
+                data: {
+                    university: this.data.currentUniversity,
+                    envVersion: getApp().globalData.envVersion
+                }
+            });
+            const freshRoom = freshRes && freshRes.result && freshRes.result.code === 0
+                ? (freshRes.result.data || []).find(r => r._id === roomId)
+                : null;
+            if (!freshRoom) {
+                wx.hideLoading();
+                wx.showToast({ title: '房间已满或已超时，请刷新列表', icon: 'none' });
+                this.loadRooms();
+                return;
+            }
+
             console.log('调用enterRoom云函数，参数:', { roomId, university: this.data.currentUniversity, userInfo: this.data.userInfo });
             
             const res = await wx.cloud.callFunction({
@@ -405,7 +431,8 @@ Page({
                 data: {
                     roomId,
                     university: this.data.currentUniversity,
-                    userInfo: this.data.userInfo
+                    userInfo: this.data.userInfo,
+                    envVersion: getApp().globalData.envVersion
                 }
             });
 

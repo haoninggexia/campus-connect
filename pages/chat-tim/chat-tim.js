@@ -77,17 +77,23 @@ Page({
    */
   getClosedStatus() {
     const now = Date.now();
-    if (this._statusCache && now - this._statusCache.at < 15000) {
+    const envVersion = getApp().globalData.envVersion;
+    const isReviewEnv = envVersion === 'develop' || envVersion === 'trial';
+
+    // 审核/体验环境不吃本地缓存，避免被正式版“未开放”结果污染
+    if (!isReviewEnv && this._statusCache && now - this._statusCache.at < 15000) {
       return Promise.resolve(this._statusCache.status);
     }
 
     return wx.cloud.callFunction({
       name: 'getAppStatus',
-      data: {}
+      data: { envVersion }
     }).then((res) => {
       const status = (res && res.result) || null;
       const closed = (status && status.code === 0 && status.enabled && !status.isOpen) ? status : null;
-      this._statusCache = { at: now, status: closed };
+      if (!isReviewEnv) {
+        this._statusCache = { at: now, status: closed };
+      }
       return closed;
     }).catch((e) => {
       console.warn('获取开放状态失败，默认放行:', e);
