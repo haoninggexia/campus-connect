@@ -1164,6 +1164,12 @@ Page({
     // 可以在这里添加头像加载完成后的逻辑
   },
 
+  formatGender(gender) {
+    if (gender === '男') return '♂ 男'
+    if (gender === '女') return '♀ 女'
+    return '未设置'
+  },
+
   // 查看用户资料
   async onViewProfile(e) {
     console.log('点击头像查看资料，事件对象:', e)
@@ -1175,8 +1181,9 @@ Page({
       return
     }
 
-    // 从缓存中获取头像
+    // 从缓存中获取头像和资料
     const cachedAvatar = this.data.cachedTempAvatars[user.userID] || user.customAvatar || user.avatarUrl
+    const cachedProfile = this.data.userProfiles[user.userID] || {}
     const isSelf = user.userID === this.data.userInfo.userID
     console.log('是否为自己的资料:', isSelf)
     console.log('缓存头像:', cachedAvatar)
@@ -1200,6 +1207,7 @@ Page({
         const bio = profile.bio || ''
         const nickName = profile.nickName || user.nickName || '微信用户'
         const customAvatar = profile.customAvatarTemp || cachedAvatar
+        const gender = profile.gender || cachedProfile.gender || user.gender || ''
 
         console.log('用户资料:', {
           nickName,
@@ -1215,6 +1223,8 @@ Page({
             userID: user.userID,
             nickName,
             bio,
+            gender,
+            genderText: this.formatGender(gender),
             customAvatar,
             isSelf
           },
@@ -1229,6 +1239,8 @@ Page({
             userID: user.userID,
             nickName: user.nickName || '微信用户',
             bio: '',
+            gender: cachedProfile.gender || user.gender || '',
+            genderText: this.formatGender(cachedProfile.gender || user.gender),
             customAvatar: cachedAvatar,
             isSelf
           },
@@ -1245,6 +1257,8 @@ Page({
             userID: user.userID,
             nickName: user.nickName || '微信用户',
             bio: '',
+            gender: cachedProfile.gender || user.gender || '',
+            genderText: this.formatGender(cachedProfile.gender || user.gender),
             customAvatar: cachedAvatar,
             isSelf
           },

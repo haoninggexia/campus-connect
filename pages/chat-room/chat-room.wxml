@@ -167,6 +167,10 @@
     </view>
 
     <view class="profile-info">
+      <view class="info-item">
+        <text class="info-label">性别：</text>
+        <text class="info-value">{{profileUser.genderText || '未设置'}}</text>
+      </view>
       <view class="info-item" wx:if="{{profileUser.bio}}">
         <text class="info-label">简介：</text>
         <text class="info-value bio-text">{{profileUser.bio}}</text>
