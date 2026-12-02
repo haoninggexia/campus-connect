@@ -1,0 +1,9 @@
+{
+  "name": "markRead",
+  "version": "1.0.0",
+  "description": "进入聊天后清零指定用户的未读消息数",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,0 +1,20 @@
+<!--pages/university-detail/university-detail.wxml-->
+<view class="page">
+  <view class="bg-glow"></view>
+
+  <view class="content">
+    <view class="school-name">{{name}}</view>
+
+    <view class="message" wx:if="{{message}}">{{message}}</view>
+
+    <view class="wechat-group" wx:if="{{groupText || (showQr && qrFileId)}}">
+      <view class="wechat-group-text" wx:if="{{groupText}}">{{groupText}}</view>
+      <image class="wechat-group-qr" wx:if="{{showQr && qrFileId}}"
+        src="{{qrFileId}}" mode="widthFix"
+        show-menu-by-longpress bindtap="onPreviewQr" />
+      <view class="wechat-group-tip" wx:if="{{showQr && qrFileId && groupTip}}">{{groupTip}}</view>
+    </view>
+
+    <button class="back-btn" bindtap="onBack" hover-class="none">返回学校列表</button>
+  </view>
+</view>

@@ -20,7 +20,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const API_HOST = 'api.weixin.qq.com'
 const DB_COLLECTION = 'app_config'
 const DB_DOC_ID = 'minilink_result'
-const DEFAULT_PATH = 'pages/closed/closed'
+const DEFAULT_PATH = 'pages/chat-list/chat-list'
 const PAGE_TITLE = '你的回声谷'
 
 // access_token 缓存（7200 秒有效，提前 5 分钟刷新）

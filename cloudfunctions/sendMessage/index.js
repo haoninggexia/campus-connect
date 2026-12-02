@@ -6,18 +6,65 @@ cloud.init({
 const db = cloud.database()
 const _ = db.command
 
-// ---- 开放时间门禁（服务端兜底）----
-async function getClosedStatus(envVersion) {
+const UNREAD_COLLECTION = 'unread_counts'
+
+async function ensureUnreadCollection() {
   try {
-    const res = await cloud.callFunction({ name: 'getAppStatus', data: { envVersion } })
-    const status = (res && res.result) || null
-    if (status && status.code === 0 && status.enabled && !status.isOpen) {
-      return status
-    }
+    await db.createCollection(UNREAD_COLLECTION)
   } catch (e) {
-    console.warn('[gate] 开放状态检查失败，默认放行:', e)
+    const message = (e && (e.errMsg || e.message)) || ''
+    const exists = (e && e.errCode === -501001) ||
+      message.indexOf('already exists') !== -1 ||
+      message.indexOf('已存在') !== -1
+    if (!exists) throw e
   }
-  return null
+}
+
+async function incrementUnread(recipientOpenid, senderUserID) {
+  if (!recipientOpenid || !senderUserID) return
+
+  await ensureUnreadCollection()
+  const key = `counts.${senderUserID}`
+  const doc = db.collection(UNREAD_COLLECTION).doc(recipientOpenid)
+
+  let res = { stats: { updated: 0 } }
+  try {
+    res = await doc.update({
+      data: { [key]: _.inc(1), updateTime: db.serverDate() }
+    })
+  } catch (e) {
+    res = { stats: { updated: 0 } }
+  }
+
+  if (!res || !res.stats || res.stats.updated === 0) {
+    try {
+      await db.collection(UNREAD_COLLECTION).add({
+        data: {
+          _id: recipientOpenid,
+          counts: { [senderUserID]: 1 },
+          updateTime: db.serverDate()
+        }
+      })
+    } catch (e) {
+      await doc.update({
+        data: { [key]: _.inc(1), updateTime: db.serverDate() }
+      }).catch(() => {})
+    }
+  }
+}
+
+function getRecipientOpenid(room, senderOpenid, senderUserID) {
+  if (!room) return ''
+  if (room.user1Openid === senderOpenid) return room.user2Openid || ''
+  if (room.user2Openid === senderOpenid) return room.user1Openid || ''
+
+  if (senderUserID && room.user1 && room.user1.userID === senderUserID) {
+    return room.user2Openid || ''
+  }
+  if (senderUserID && room.user2 && room.user2.userID === senderUserID) {
+    return room.user1Openid || ''
+  }
+  return ''
 }
 
 // ---- 微信官方内容安全 API ----
@@ -115,25 +162,18 @@ async function submitMediaCheck(openid, fileID, mediaType) {
  * 发送消息到聊天室
  */
 exports.main = async (event, context) => {
-  const wxContext = cloud.getWXContext()
-  const { roomId, message, envVersion } = event
+  const { roomId, message } = event
+  const openid = cloud.getWXContext().OPENID
 
-  console.log('sendMessage收到参数:', { roomId, message, envVersion })
+  console.log('sendMessage收到参数:', { roomId, message })
   console.log('位置信息详情:', message.location)
 
   try {
-    // 开放时间强校验：未开放时拒绝发送消息
-    const closed = await getClosedStatus(envVersion)
-    if (closed) {
-      return {
-        code: 403,
-        msg: closed.message || '当前不在开放时间',
-        openStatus: closed
-      }
+    const roomRes = await db.collection('chat_rooms').doc(roomId).get()
+    const room = roomRes.data
+    if (!room) {
+      return { code: -1, msg: '房间不存在' }
     }
-
-    const wxContext = cloud.getWXContext()
-    const openid = wxContext.OPENID
 
     // ---- 内容安全检测 ----
     let traceId = null
@@ -200,6 +240,14 @@ exports.main = async (event, context) => {
         lastActiveTime: db.serverDate()
       }
     })
+
+    // 未读数按“对方用户”聚合：同一用户多个聊天室共用一个未读计数
+    try {
+      const recipientOpenid = getRecipientOpenid(room, openid, message.from && message.from.userID)
+      await incrementUnread(recipientOpenid, message.from && message.from.userID)
+    } catch (e) {
+      console.warn('更新未读数失败:', e)
+    }
 
     console.log('消息发送成功')
 

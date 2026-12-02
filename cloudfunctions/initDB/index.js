@@ -28,6 +28,14 @@ const COLLECTIONS = [
     description: '在线用户状态表（心跳上报）'
   },
   {
+    name: 'match_pool',
+    description: '被匹配状态池（24小时有效）'
+  },
+  {
+    name: 'unread_counts',
+    description: '按用户聚合的未读消息计数'
+  },
+  {
     name: 'app_config',
     description: '应用配置表（开放时间、状态快照等）'
   }

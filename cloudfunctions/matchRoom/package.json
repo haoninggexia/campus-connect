@@ -1,0 +1,9 @@
+{
+  "name": "matchRoom",
+  "version": "1.0.0",
+  "description": "离线聊天室匹配与被匹配状态管理",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

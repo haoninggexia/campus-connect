@@ -5,20 +5,16 @@
   <view class="content" wx:if="{{loaded}}">
     <view class="logo" bindlongpress="onSecretLongPress">你的回声谷</view>
 
-    <view class="message">{{message}}</view>
+    <view class="table-title">我上大学一年多，发现论坛类小程序无法满足同学之间的深度沟通，所以开发了这个同校、1对1、在线聊天室，助力大家找到自己的同校灵魂伴侣</view>
 
-    <view class="schedule" wx:if="{{scheduleText}}">
-      <text class="schedule-key">开放时段</text>
-      <text class="schedule-val">{{scheduleText}}</text>
-    </view>
-
-    <view class="wechat-group" wx:if="{{groupText || showQr}}">
-      <view class="wechat-group-text" wx:if="{{groupText}}">{{groupText}}</view>
-      <image class="wechat-group-qr" wx:if="{{showQr && qrUrl}}"
-        src="{{qrUrl}}" mode="widthFix"
-        show-menu-by-longpress bindtap="onPreviewQr" />
-      <view class="wechat-group-tip" wx:if="{{showQr && qrUrl && groupTip}}">{{groupTip}}</view>
-      <view class="wechat-group-tip" wx:if="{{showQr && qrConfigured && !qrUrl}}">二维码加载失败，请稍后刷新重试</view>
+    <view class="university-table">
+      <view class="table-row" wx:for="{{universities}}" wx:key="id"
+        bindtap="onUniversityTap" data-id="{{item.id}}" hover-class="table-row-hover">
+        <text class="table-index">{{index + 1}}</text>
+        <text class="table-name">{{item.name}}</text>
+        <text class="table-arrow">›</text>
+      </view>
+      <view class="table-empty" wx:if="{{universities.length === 0}}">暂无学校，请在控制台添加</view>
     </view>
 
     <button class="refresh-btn" bindtap="onManualRefresh" loading="{{checking}}" hover-class="none">

@@ -12,6 +12,7 @@ Page({
     messages: [],
     otherUser: null,
     inputContent: '',
+    readOnly: false,
     pollingTimer: null,
     inactivityTimer: null,
     userProfiles: {}, // 存储用户的自定义资料
@@ -37,19 +38,17 @@ Page({
 
   onLoad(options) {
     console.log('聊天室页面 onLoad')
-    const { roomId, university, isCreator } = options
+    const { roomId, university, isCreator, readOnly } = options
     const userInfo = wx.getStorageSync('user_info') || {}
     console.log('当前用户信息:', userInfo)
 
     this.setData({
       roomId,
-      university,
+      university: university || '',
       isCreator: isCreator === 'true',
+      readOnly: readOnly === 'true',
       userInfo
     })
-
-    // 获取最新位置（每次进入聊天室都更新）
-    this.getCurrentLocation()
 
     // 加载用户自定义资料
     this.loadUserProfiles()
@@ -62,26 +61,6 @@ Page({
 
     // 初始化录音管理器
     this.setupRecorderManager()
-  },
-
-  // 获取当前位置（模糊定位，精度为公里级）
-  getCurrentLocation() {
-    wx.getFuzzyLocation({
-      type: 'gcj02',
-      success: (res) => {
-        const location = {
-          latitude: res.latitude,
-          longitude: res.longitude
-        }
-        this.setData({
-          myLocation: location
-        })
-        console.log('获取模糊位置成功:', location)
-      },
-      fail: (err) => {
-        console.log('获取模糊位置失败（请确认已申请 getFuzzyLocation 接口权限）:', err)
-      }
-    })
   },
 
   /**
@@ -119,8 +98,7 @@ Page({
   },
 
   onUnload() {
-    // 离开房间
-    this.leaveRoom()
+    // 离线聊天：返回首页不结束会话，消息会保留
     this.stopWatching()
     this.clearInactivityTimer()
     this.cleanupRecorder()
@@ -207,7 +185,7 @@ Page({
   },
 
   // 建立实时监听：watch 只负责推送变更信号，实际数据仍由 getMessages 云函数加工
-  // 这样保留服务端的临时链接生成、违规消息过滤、开放时间门禁等全部逻辑
+  // 这样保留服务端的临时链接生成和违规消息过滤等全部逻辑
   startWatching() {
     if (this._watcher) return
     this.loadMessages()
@@ -262,6 +240,53 @@ Page({
     }
   },
 
+  // 聊天记录本地缓存：断网时也能查看最近一次同步的内容
+  getMessagesCacheKey() {
+    return `chat_messages_${this.data.roomId}`
+  },
+
+  cacheMessages(messages) {
+    try {
+      wx.setStorageSync(this.getMessagesCacheKey(), messages)
+    } catch (e) {
+      console.warn('缓存聊天记录失败:', e)
+    }
+  },
+
+  loadCachedMessages() {
+    try {
+      return wx.getStorageSync(this.getMessagesCacheKey()) || []
+    } catch (e) {
+      return []
+    }
+  },
+
+  showCachedMessages() {
+    const messages = this.loadCachedMessages()
+    if (!messages.length) return false
+
+    messages.sort((a, b) => {
+      const t1 = a.sendTime ? new Date(a.sendTime).getTime() : 0
+      const t2 = b.sendTime ? new Date(b.sendTime).getTime() : 0
+      return t1 - t2
+    })
+
+    let otherUser = null
+    for (const msg of messages) {
+      if (msg && msg.from && msg.from.userID !== this.data.userInfo.userID) {
+        otherUser = msg.from
+        break
+      }
+    }
+
+    this.setData({
+      messages,
+      otherUser,
+      messagesLoaded: true
+    })
+    return true
+  },
+
   // 清理不活动计时器
   clearInactivityTimer() {
     if (this.data.inactivityTimer) {
@@ -270,22 +295,8 @@ Page({
     }
   },
 
-  // 重置不活动计时器
-  resetInactivityTimer() {
-    this.clearInactivityTimer()
-    this.data.inactivityTimer = setTimeout(() => {
-      // 3分钟不说话，自动离开
-      this.leaveRoom()
-      wx.showModal({
-        title: '提示',
-        content: '您已超过3分钟未发言，已自动退出聊天室',
-        showCancel: false,
-        success: () => {
-          wx.navigateBack()
-        }
-      })
-    }, 3 * 60 * 1000) // 3分钟
-  },
+  // 离线聊天室不再因不发言自动退出
+  resetInactivityTimer() {},
 
   // 加载消息
   async loadMessages() {
@@ -424,6 +435,8 @@ Page({
           return timeA - timeB // 升序排列，最早的消息在最前，最新的在最后
         })
 
+        this.cacheMessages(messages)
+
         // 更新数据和缓存
         const updateData = {
           messages,
@@ -437,6 +450,17 @@ Page({
         }
 
         this.setData(updateData)
+
+        const lastMsg = messages.length ? messages[messages.length - 1] : null
+        const lastMsgAt = lastMsg && lastMsg.sendTime
+          ? new Date(lastMsg.sendTime).getTime()
+          : 0
+        const readKey = `${(otherUser && otherUser.userID) || this.data.roomId}_${lastMsgAt}`
+        if (lastMsgAt && this._lastReadKey !== readKey) {
+          this._lastReadKey = readKey
+          this.markLocalRead(otherUser && otherUser.userID, lastMsgAt)
+          this.markRead()
+        }
 
         // 确保消息区域正确显示
         if (messages.length > 0) {
@@ -453,9 +477,16 @@ Page({
             })
           }, 100)
         }
+      } else {
+        if (!this.showCachedMessages()) {
+          wx.showToast({ title: res.result.msg || '加载消息失败', icon: 'none' })
+        }
       }
     } catch (e) {
       console.error('加载消息失败', e)
+      if (!this.showCachedMessages()) {
+        wx.showToast({ title: '网络异常，无法加载聊天记录', icon: 'none' })
+      }
     }
   },
 
@@ -499,6 +530,11 @@ Page({
 
   // 发送消息
   async onSend() {
+    if (this.data.readOnly) {
+      wx.showToast({ title: '会话已结束，仅可查看记录', icon: 'none' })
+      return
+    }
+
     const content = this.data.inputContent.trim()
     if (!content) {
       wx.showToast({
@@ -533,18 +569,6 @@ Page({
         
         // 立即刷新消息
         this.loadMessages()
-      } else if (res.result.code === 403) {
-        // 服务端判定已过开放时间，提示并返回状态页
-        this.stopPolling()
-        wx.showModal({
-          title: '休息时间',
-          content: res.result.msg || '当前不在开放时间',
-          showCancel: false,
-          confirmText: '知道了',
-          success: () => {
-            wx.reLaunch({ url: '/pages/closed/closed' })
-          }
-        })
       } else {
         wx.showToast({
           title: res.result.msg || '发送失败',
@@ -658,17 +682,6 @@ Page({
         this.resetInactivityTimer()
         // 立即刷新消息
         this.loadMessages()
-      } else if (res.result.code === 403) {
-        this.stopPolling()
-        wx.showModal({
-          title: '休息时间',
-          content: res.result.msg || '当前不在开放时间',
-          showCancel: false,
-          confirmText: '知道了',
-          success: () => {
-            wx.reLaunch({ url: '/pages/closed/closed' })
-          }
-        })
       } else {
         wx.showToast({
           title: res.result.msg || '发送失败',
@@ -942,17 +955,6 @@ Page({
       if (res.result.code === 0) {
         this.resetInactivityTimer()
         this.loadMessages()
-      } else if (res.result.code === 403) {
-        this.stopPolling()
-        wx.showModal({
-          title: '休息时间',
-          content: res.result.msg || '当前不在开放时间',
-          showCancel: false,
-          confirmText: '知道了',
-          success: () => {
-            wx.reLaunch({ url: '/pages/closed/closed' })
-          }
-        })
       } else {
         wx.showToast({
           title: res.result.msg || '发送失败',
@@ -1072,6 +1074,40 @@ Page({
       this.audioContext = null
     }
     this.clearVoicePlayingState()
+  },
+
+  markLocalRead(partnerID, readAt) {
+    if (!partnerID || !readAt) return
+    try {
+      const marks = wx.getStorageSync('unread_read_marks') || {}
+      marks[partnerID] = Math.max(Number(marks[partnerID] || 0), Number(readAt))
+      wx.setStorageSync('unread_read_marks', marks)
+    } catch (e) {
+      console.warn('保存本地已读标记失败:', e)
+    }
+  },
+
+  async markRead() {
+    try {
+      await wx.cloud.callFunction({
+        name: 'markRead',
+        data: {
+          roomId: this.data.roomId,
+          userID: this.data.userInfo.userID || ''
+        }
+      })
+    } catch (e) {
+      console.warn('标记已读失败:', e)
+    }
+
+    const app = getApp()
+    if (app && app.refreshUnreadTotal) {
+      app.refreshUnreadTotal()
+    }
+  },
+
+  onBack() {
+    wx.navigateBack()
   },
 
   // 退出房间

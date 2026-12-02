@@ -2,22 +2,16 @@
 <view class="chat-container">
   <!-- 顶部标题栏 -->
   <view class="chat-header">
-    <view class="back-btn">
-      <image src="/image/back.png" mode="aspectFit" style="width: 32rpx; height: 32rpx;"></image>
+    <view class="back-btn" bindtap="onBack">
+      <text class="back-icon">‹</text>
     </view>
     <view class="title-area" bindtap="onEditRoomName">
       <text class="title">{{roomName || otherUser.nickName || (isWaiting ? '等待中...' : '聊天室')}}</text>
       <text class="edit-room-name">✎</text>
     </view>
     <view class="header-right">
-      <view class="distance-display" wx:if="{{distance}}">
-        📍 {{distance}}
-      </view>
-      <view class="distance-display" wx:elif="{{!distance && messages.length > 0}}">
-        📍 等待对方位置...
-      </view>
-      <view class="more-btn">
-        <image src="/image/more.png" mode="aspectFit" style="width: 32rpx; height: 32rpx;"></image>
+      <view class="more-btn" bindtap="onLeave">
+        <text class="more-icon">⋯</text>
       </view>
       <view class="font-size-btn" bindtap="onFontSizeSettings">
         <text class="settings-text">A</text>
@@ -87,8 +81,12 @@
     加载消息中...
   </view>
 
+  <view class="readonly-banner" wx:if="{{readOnly}}">
+    会话已结束，仅可查看聊天记录
+  </view>
+
   <!-- 输入区域 -->
-  <view class="chat-input-area">
+  <view class="chat-input-area" wx:if="{{!readOnly}}">
     <view class="plus-btn" bindtap="onToggleExtra">
       <text class="plus-icon">+</text>
     </view>

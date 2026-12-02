@@ -1,565 +1,240 @@
 // pages/chat-list/chat-list.js
+// 离线（异步）聊天室首页：只有「匹配」和「被匹配」两个按钮
 
-/**
- * 会话列表页面（整合在线聊天室功能）
- */
+const STATUS_CACHE_KEY = 'match_status_cache'
+const STATUS_POLL_INTERVAL = 3000
+
 Page({
+  data: {
+    userInfo: {},
+    matchedEnabled: false,
+    status: 'closed',
+    expireAt: 0,
+    countdown: '',
+    matchedCount: 0,
+    tip: '开启后 24 小时内都可以被匹配，到时自动关闭',
+    loadingMatch: false,
+    loadingMatched: false
+  },
 
-    /**
-     * 页面的初始数据
-     */
-    data: {
-        conversations: [],
-        // 当前用户信息
-        myUserID: '',
-        myNickName: '',
-        myAvatar: '',
-        // 在线聊天室相关
-        universities: ['北京大学', '清华大学', '复旦大学', '上海交通大学', '浙江大学', '南京大学', '中山大学', '武汉大学'],
-        currentUniversity: '',
-        rooms: [],
-        userInfo: {},
-        loading: false,
-        pollingTimer: null,
-        isPollingLoading: false, // 防止并发加载
-        onlineCount: 0 // 实时在线人数
-    },
+  onLoad() {
+    this.applyCachedStatus()
+  },
 
-    /**
-     * 生命周期函数--监听页面加载
-     */
-    onLoad(options) {
-    },
-
-    toChat(e) {
-        let item = e.currentTarget.dataset.item;
-        delete item.latestMsg;
-        delete item.unread;
-        delete item.content;
-
-        // 跳转到使用TIM SDK的聊天页面
-        wx.navigateTo({
-            url: `../chat-tim/chat-tim?friend=${encodeURIComponent(JSON.stringify(item))}`
-        });
-    },
-
-    /**
-     * 跳转到个人中心
-     */
-    onToMyProfile() {
-        wx.navigateTo({
-            url: '/pages/my-profile/my-profile'
-        });
-    },
-
-    /**
-     * 生命周期函数--监听页面显示
-     */
-    async onShow() {
-        // 重置门禁标记（上次因超时被踢出后，重新进入需可再次判定）
-        this._gateClosed = false;
-
-        // 更新自定义tabBar选中状态
-        if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-            this.getTabBar().setData({ selected: 0 });
-        }
-
-        // 启动虚拟在线人数（稳定显示二十几人，每分钟变化 3-4 人）
-        this.startFakeOnline();
-
-        // 加载当前用户信息
-        let userInfo = wx.getStorageSync('user_info') || {};
-        
-        // 从 users_profile 获取性别信息
-        try {
-            const db = wx.cloud.database();
-            if (db && userInfo.userID) {
-                const profileRes = await db.collection('users_profile')
-                    .where({ _openid: '{openid}' })
-                    .get();
-                if (profileRes.data && profileRes.data.length > 0) {
-                    const profile = profileRes.data[0];
-                    userInfo.gender = profile.gender || '';
-                    userInfo.university = profile.university || userInfo.university || '';
-                    // 更新本地缓存
-                    wx.setStorageSync('user_info', userInfo);
-                }
-            }
-            // 备用：调用云函数获取用户资料
-            if (!userInfo.gender) {
-                try {
-                    const profileRes = await wx.cloud.callFunction({
-                        name: 'getUserProfile',
-                        data: {}
-                    });
-                    if (profileRes.result && profileRes.result.code === 0) {
-                        const profile = profileRes.result.data;
-                        userInfo.gender = profile.gender || '';
-                        userInfo.university = profile.university || userInfo.university || '';
-                        wx.setStorageSync('user_info', userInfo);
-                    }
-                } catch (e) {
-                    console.warn('通过云函数获取用户资料失败:', e);
-                }
-            }
-        } catch (e) {
-            console.warn('获取用户性别失败:', e);
-        }
-        
-        this.setData({
-            myUserID: userInfo.userID || '',
-            myNickName: userInfo.nickName || '用户',
-            myAvatar: userInfo.avatarUrl || '/image/other_head.jpg',
-            userInfo,
-            currentUniversity: userInfo.university || this.data.universities[0]
-        });
-
-        // 开始轮询房间列表
-        this.startPolling();
-
-        // 只有已登录用户才加载TIM会话
-        if (!userInfo.userID) {
-            return;
-        }
-
-        // 等待一小段时间，确保TIM已初始化
-        const isTimReady = await this.waitForTIMReady();
-
-        // TIM未就绪时跳过会话加载，避免 sdk not ready 报错
-        // （SDK_READY 后会通过 CONVERSATION_LIST_UPDATED 事件自动刷新会话）
-        if (!isTimReady) {
-            console.warn('TIM未就绪，本次跳过会话加载');
-            return;
-        }
-
-        // 加载TIM会话
-        this.loadConversations();
-    },
-
-    /**
-     * 生命周期函数--监听页面隐藏
-     */
-    onHide() {
-        // 停止轮询
-        this.stopPolling();
-        // 停止虚拟在线人数定时器
-        this.stopFakeOnline();
-    },
-
-    // ==================== 在线聊天室功能 ====================
-
-    // 生成 [min, max] 之间的随机整数
-    randomInt(min, max) {
-        return Math.floor(Math.random() * (max - min + 1)) + min;
-    },
-
-    // 启动虚拟在线人数：虚拟基数稳定在"二十几人"，每分钟变化 3-4 人，并叠加真实人数
-    startFakeOnline() {
-        // 初始化一个二十几人的基数，只在首次进入时生成
-        if (typeof this._fakeOnline !== 'number') {
-            this._fakeOnline = this.randomInt(22, 27);
-        }
-        // 立即展示（虚拟基数 + 真实人数），避免首帧出现 0 或 1
-        this.setData({ onlineCount: this._fakeOnline + (this._realOnline || 0) });
-        // 避免重复创建定时器
-        if (this._fakeOnlineTimer) return;
-        this._fakeOnlineTimer = setInterval(() => {
-            this.updateFakeOnline();
-        }, 60 * 1000); // 每分钟变化一次
-    },
-
-    // 每分钟变化 3-4 人，虚拟基数始终保持在 20-29
-    updateFakeOnline() {
-        const current = this._fakeOnline || 24;
-        const step = this.randomInt(3, 4); // 每次变化 3-4 人
-        let direction = Math.random() < 0.5 ? -1 : 1; // 随机上升或下降
-        let next = current + direction * step;
-        // 触边时反向，保证每分钟都有 3-4 人的变化，而不是卡在边界不动
-        if (next < 20 || next > 29) {
-            next = current - direction * step;
-        }
-        // 双重兜底，确保虚拟基数始终是二十几人
-        next = Math.max(20, Math.min(29, next));
-        this._fakeOnline = next;
-        // 展示 = 虚拟基数 + 真实人数
-        this.setData({ onlineCount: next + (this._realOnline || 0) });
-    },
-
-    // 停止虚拟在线人数的定时器
-    stopFakeOnline() {
-        if (this._fakeOnlineTimer) {
-            clearInterval(this._fakeOnlineTimer);
-            this._fakeOnlineTimer = null;
-        }
-    },
-
-    // 检查登录状态，如果未登录则跳转到登录页
-    checkLogin() {
-        const userInfo = wx.getStorageSync('user_info') || {};
-        if (!userInfo.userID) {
-            wx.navigateTo({
-                url: '/pages/auth/auth'
-            });
-            return false;
-        }
-        return true;
-    },
-
-    // 开始轮询
-    startPolling() {
-        // 先停止之前的轮询，避免重复创建定时器
-        this.stopPolling();
-        this._pollingFailCount = 0; // 重置失败计数
-        this.loadRooms();
-        const timer = setInterval(() => {
-            this.loadRooms();
-        }, 10000); // 每10秒刷新一次（房间状态变化不频繁，降低云函数调用量）
-        this.data.pollingTimer = timer;
-    },
-
-    // 手动刷新：点击时立即拉取，不受 10 秒轮询间隔限制
-    onRefreshRooms() {
-        if (this.data.isPollingLoading) return;
-        this.loadRooms();
-    },
-
-    // 停止轮询
-    stopPolling() {
-        if (this.data.pollingTimer) {
-            clearInterval(this.data.pollingTimer);
-            this.data.pollingTimer = null;
-        }
-    },
-
-    // 开放时间结束：停止一切轮询并回到状态页
-    handleClosed(message) {
-        if (this._gateClosed) return;
-        this._gateClosed = true;
-
-        this.stopPolling();
-        this.stopFakeOnline();
-
-        wx.showModal({
-            title: '休息时间',
-            content: message || '当前不在开放时间，请留意开放时段',
-            showCancel: false,
-            confirmText: '知道了',
-            success: () => {
-                wx.reLaunch({ url: '/pages/closed/closed' });
-            },
-            fail: () => {
-                wx.reLaunch({ url: '/pages/closed/closed' });
-            }
-        });
-    },
-
-    // 切换大学
-    onSwitchUniversity(e) {
-        const university = e.currentTarget.dataset.university;
-        this.setData({ currentUniversity: university });
-        this.loadRooms();
-    },
-
-    // 加载房间列表
-    async loadRooms() {
-        // 防止并发调用
-        if (this.data.isPollingLoading) return;
-
-        // 检查云开发是否就绪
-        if (!wx.cloud) {
-            console.warn('云开发未初始化，跳过房间加载');
-            return;
-        }
-
-        this.setData({ isPollingLoading: true });
-
-        try {
-            const res = await wx.cloud.callFunction({
-                name: 'getAvailableRooms',
-                data: {
-                    university: this.data.currentUniversity,
-                    envVersion: getApp().globalData.envVersion
-                }
-            });
-
-            if (res.result && res.result.code === 0) {
-                // 开放时间门禁：服务端判定已关闭 → 立即提示并回到状态页
-                if (res.result.isOpen === false) {
-                    console.log('[gate] 服务端返回未开放，停止轮询并返回状态页');
-                    this.handleClosed(res.result.closedMessage);
-                    return;
-                }
-                // 预处理房间数据，添加性别相关的样式类和符号
-                const processedRooms = (res.result.data || []).map(room => {
-                    const gender = room.user1 && room.user1.gender;
-                    return {
-                        ...room,
-                        genderClass: gender === '男' ? 'room-item-male' : (gender === '女' ? 'room-item-female' : ''),
-                        genderSymbol: gender === '男' ? '♂' : (gender === '女' ? '♀' : '')
-                    };
-                });
-                // 记录真实在线人数（虚拟基数会叠加在其之上）
-                this._realOnline = res.result.onlineCount || 0;
-                // 兜底：确保虚拟基数已初始化，避免展示 0 或 1
-                if (typeof this._fakeOnline !== 'number') {
-                    this._fakeOnline = this.randomInt(22, 27);
-                }
-                // 展示 = 虚拟基数 + 真实人数（基数每分钟才变化一次，避免 3 秒轮询造成跳动）
-                this.setData({
-                    rooms: processedRooms,
-                    onlineCount: this._fakeOnline + this._realOnline
-                });
-                this._pollingFailCount = 0; // 成功时重置失败计数
-            }
-        } catch (e) {
-            this._pollingFailCount = (this._pollingFailCount || 0) + 1;
-            console.error('加载房间列表失败', e);
-            // 连续失败5次后停止轮询
-            if (this._pollingFailCount >= 5) {
-                console.warn('房间列表连续加载失败5次，停止轮询');
-                this.stopPolling();
-            }
-        } finally {
-            this.setData({ isPollingLoading: false });
-        }
-    },
-
-    // 创建新房间
-    async onCreateRoom() {
-        if (!this.checkLogin()) return;
-        
-        // 检查性别是否已设置
-        if (!this.data.userInfo.gender) {
-            wx.showToast({
-                title: '请先在个人中心设置性别',
-                icon: 'none',
-                duration: 2000
-            });
-            return;
-        }
-
-        wx.showLoading({ title: '创建中...' });
-        
-        try {
-            const res = await wx.cloud.callFunction({
-                name: 'enterRoom',
-                data: {
-                    university: this.data.currentUniversity,
-                    userInfo: this.data.userInfo,
-                    envVersion: getApp().globalData.envVersion
-                }
-            });
-
-            wx.hideLoading();
-            
-            if (res.result.code === 0) {
-                const roomData = res.result.data;
-                wx.navigateTo({
-                    url: `/pages/chat-room/chat-room?roomId=${roomData.roomId}&university=${this.data.currentUniversity}&isCreator=true`
-                });
-            } else if (res.result.code === 403) {
-                this.handleClosed(res.result.msg);
-            } else {
-                wx.showToast({
-                    title: res.result.msg || '创建失败',
-                    icon: 'none'
-                });
-            }
-        } catch (e) {
-            wx.hideLoading();
-            console.error('创建房间失败', e);
-            wx.showToast({
-                title: '创建失败',
-                icon: 'none'
-            });
-        }
-    },
-
-    // 进入房间
-    async onEnterRoom(e) {
-        if (!this.checkLogin()) return;
-        
-        // 检查性别是否已设置
-        if (!this.data.userInfo.gender) {
-            wx.showToast({
-                title: '请先在个人中心设置性别',
-                icon: 'none',
-                duration: 2000
-            });
-            return;
-        }
-
-        const roomId = e.currentTarget.dataset.roomid;
-        const room = this.data.rooms.find(r => r._id === roomId);
-        
-        if (!room) return;
-        
-        // 如果房间已满，不能进入
-        if (room.status === 2) {
-            wx.showToast({
-                title: '房间已满，请选择其他房间',
-                icon: 'none'
-            });
-            return;
-        }
-        
-        wx.showLoading({ title: '进入中...' });
-        
-        try {
-            // 列表是 10 秒前的快照：进入前实时校验房间是否仍可加入
-            const freshRes = await wx.cloud.callFunction({
-                name: 'getAvailableRooms',
-                data: {
-                    university: this.data.currentUniversity,
-                    envVersion: getApp().globalData.envVersion
-                }
-            });
-            const freshRoom = freshRes && freshRes.result && freshRes.result.code === 0
-                ? (freshRes.result.data || []).find(r => r._id === roomId)
-                : null;
-            if (!freshRoom) {
-                wx.hideLoading();
-                wx.showToast({ title: '房间已满或已超时，请刷新列表', icon: 'none' });
-                this.loadRooms();
-                return;
-            }
-
-            console.log('调用enterRoom云函数，参数:', { roomId, university: this.data.currentUniversity, userInfo: this.data.userInfo });
-            
-            const res = await wx.cloud.callFunction({
-                name: 'enterRoom',
-                data: {
-                    roomId,
-                    university: this.data.currentUniversity,
-                    userInfo: this.data.userInfo,
-                    envVersion: getApp().globalData.envVersion
-                }
-            });
-
-            wx.hideLoading();
-            
-            console.log('enterRoom云函数返回:', res);
-            
-            if (res.result.code === 0) {
-                console.log('进入房间成功，跳转到聊天页面');
-                wx.navigateTo({
-                    url: `/pages/chat-room/chat-room?roomId=${roomId}&university=${this.data.currentUniversity}&isCreator=false`
-                });
-            } else if (res.result.code === 403) {
-                this.handleClosed(res.result.msg);
-            } else {
-                console.error('进入房间失败:', res.result.msg);
-                wx.showToast({
-                    title: res.result.msg || '进入失败',
-                    icon: 'none',
-                    duration: 3000
-                });
-            }
-        } catch (e) {
-            wx.hideLoading();
-            console.error('进入房间异常:', e);
-            wx.showToast({
-                title: '进入失败: ' + (e.errMsg || '未知错误'),
-                icon: 'none',
-                duration: 3000
-            });
-        }
-    },
-
-    // 获取房间状态文字
-    getStatusText(status) {
-        switch(status) {
-            case 0: return '空闲';
-            case 1: return '等待中 (1/2)';
-            case 2: return '聊天中 (2/2)';
-            default: return '未知';
-        }
-    },
-
-    // 获取房间状态颜色
-    getStatusColor(status) {
-        switch(status) {
-            case 0: return '#999';
-            case 1: return '#07c160';
-            case 2: return '#ff5252';
-            default: return '#999';
-        }
-    },
-
-    // ==================== TIM 会话功能 ====================
-
-    // 加载TIM会话列表
-    async loadConversations() {
-        try {
-            const imHandler = getApp().getIMHandler();
-            if (!imHandler || !imHandler._isLogin) {
-                console.warn('IM handler 未就绪，跳过会话加载');
-                return;
-            }
-
-            imHandler.setOnReceiveMessageListener({
-                listener: (msg) => {
-                    console.log('会话列表', msg);
-                    if (msg.type === 'get-conversations' && Array.isArray(msg.conversations)) {
-                        this.setData({ conversations: msg.conversations.map(item => this.getConversationsItem(item)) });
-                    }
-                }
-            });
-
-            const conversations = await imHandler.getConversationList();
-            console.log('获取会话列表成功', conversations);
-
-            if (Array.isArray(conversations)) {
-                const list = conversations.map(conv => this.getConversationsItem(conv));
-                this.setData({ conversations: list });
-            }
-        } catch (e) {
-            console.log('获取会话列表失败', e);
-        }
-    },
-
-    // 等待TIM初始化，就绪返回 true，超时返回 false
-    waitForTIMReady() {
-        return new Promise((resolve) => {
-            let count = 0;
-            const maxCount = 60; // 最多等待6秒（覆盖网络波动场景）
-
-            const check = () => {
-                if (count >= maxCount) {
-                    console.log('等待TIM初始化超时，SDK可能无法连接（请检查socket合法域名是否配置了 wss://wss.im.qcloud.com）');
-                    resolve(false);
-                    return;
-                }
-
-                try {
-                    const handler = getApp().getIMHandler();
-                    if (handler && handler._isLogin) {
-                        console.log('TIM已就绪');
-                        resolve(true);
-                        return;
-                    }
-                } catch (e) {
-                    // 忽略错误，继续等待
-                }
-
-                count++;
-                setTimeout(check, 100);
-            };
-
-            check();
-        });
-    },
-    getConversationsItem(item) {
-        try {
-            let {latestMsg, ...msg} = item;
-            if (latestMsg) {
-                const parsedContent = typeof latestMsg === 'string' ? JSON.parse(latestMsg) : latestMsg;
-                return Object.assign(msg, parsedContent);
-            }
-            return msg;
-        } catch (e) {
-            console.error('解析latestMsg失败:', e);
-            return item;
-        }
+  onShow() {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 0 })
     }
-});
+
+    const userInfo = (getApp().ensureLocalUser && getApp().ensureLocalUser()) ||
+      wx.getStorageSync('user_info') || {}
+    this.setData({ userInfo })
+
+    this.loadStatus(false)
+    this.startStatusPolling()
+  },
+
+  onHide() {
+    this.stopStatusPolling()
+  },
+
+  onUnload() {
+    this.stopStatusPolling()
+  },
+
+  applyCachedStatus() {
+    try {
+      const cached = wx.getStorageSync(STATUS_CACHE_KEY) || {}
+      if (cached.status === 'waiting' && cached.expireAt > Date.now()) {
+        this.setData({
+          status: 'waiting',
+          matchedEnabled: true,
+          expireAt: cached.expireAt,
+          countdown: this.formatCountdown(cached.expireAt),
+          tip: '网络恢复后会自动同步被匹配状态'
+        })
+        this.startStatusPolling()
+      }
+    } catch (e) {
+      console.warn('读取本地匹配状态失败:', e)
+    }
+  },
+
+  cacheStatus(status, expireAt) {
+    try {
+      wx.setStorageSync(STATUS_CACHE_KEY, {
+        status,
+        expireAt: expireAt || 0,
+        updatedAt: Date.now()
+      })
+    } catch (e) {
+      console.warn('缓存匹配状态失败:', e)
+    }
+  },
+
+  callMatch(action, extra) {
+    return wx.cloud.callFunction({
+      name: 'matchRoom',
+      data: {
+        action,
+        userInfo: this.data.userInfo,
+        ...(extra || {})
+      }
+    })
+  },
+
+  async loadStatus(silent) {
+    try {
+      const res = await this.callMatch('status')
+      const result = res.result || {}
+      if (result.code !== 0) {
+        if (!silent) wx.showToast({ title: result.msg || '状态同步失败', icon: 'none' })
+        return
+      }
+
+      const data = result.data || {}
+      const status = data.status || 'closed'
+      const expireAt = Number(data.expireAt || 0)
+      const matchedCount = Number(data.matchedCount || 0)
+      const matchedEnabled = status === 'waiting'
+
+      this.setData({
+        status,
+        matchedEnabled,
+        expireAt,
+        matchedCount,
+        countdown: matchedEnabled ? this.formatCountdown(expireAt) : '',
+        tip: this.getStatusTip(status, matchedCount)
+      })
+      this.cacheStatus(status, expireAt)
+      this.startStatusPolling()
+    } catch (e) {
+      console.warn('同步匹配状态失败:', e)
+      if (!silent) {
+        wx.showToast({ title: '网络异常，已显示本地状态', icon: 'none' })
+      }
+    }
+  },
+
+  getStatusTip(status, matchedCount) {
+    if (status === 'waiting') {
+      return matchedCount > 0
+        ? `已开启，期间已被匹配 ${matchedCount} 次，聊天可在「消息」页查看`
+        : '已开启，等待其他用户匹配你'
+    }
+    if (status === 'matched' || status === 'in_chat') return '已匹配到用户，请到「消息」页进入聊天'
+    return '开启后 24 小时内都可以被匹配，到时自动关闭'
+  },
+
+  formatCountdown(expireAt) {
+    if (!expireAt) return ''
+    const diff = expireAt - Date.now()
+    if (diff <= 0) return '已到期'
+
+    const hours = Math.floor(diff / (60 * 60 * 1000))
+    const minutes = Math.floor((diff % (60 * 60 * 1000)) / (60 * 1000))
+    const seconds = Math.floor((diff % (60 * 1000)) / 1000)
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+  },
+
+  startStatusPolling() {
+    this.stopStatusPolling()
+    if (!this.data.matchedEnabled) return
+
+    this._statusTimer = setInterval(() => {
+      this.loadStatus(true)
+      if (this.data.matchedEnabled) {
+        this.setData({ countdown: this.formatCountdown(this.data.expireAt) })
+      }
+    }, STATUS_POLL_INTERVAL)
+  },
+
+  stopStatusPolling() {
+    if (this._statusTimer) {
+      clearInterval(this._statusTimer)
+      this._statusTimer = null
+    }
+  },
+
+  openRoom(roomId, isCreator) {
+    if (!roomId || this._navigateTimer) return
+
+    this._navigateTimer = setTimeout(() => {
+      this._navigateTimer = null
+    }, 1500)
+
+    wx.navigateTo({
+      url: `/pages/chat-room/chat-room?roomId=${roomId}&isCreator=${isCreator ? 'true' : 'false'}`
+    })
+  },
+
+  async onMatch() {
+    if (this.data.loadingMatch) return
+    this.setData({ loadingMatch: true })
+
+    try {
+      const res = await this.callMatch('find')
+      const result = res.result || {}
+
+      if (result.code === 0 && result.data && result.data.roomId) {
+        wx.showToast({ title: '匹配成功', icon: 'success' })
+        this.openRoom(result.data.roomId, true)
+      } else {
+        wx.showToast({ title: result.msg || '匹配失败', icon: 'none', duration: 2500 })
+      }
+    } catch (e) {
+      console.error('匹配失败:', e)
+      wx.showToast({ title: '网络异常，请稍后再试', icon: 'none' })
+    } finally {
+      this.setData({ loadingMatch: false })
+    }
+  },
+
+  async onToggleMatched() {
+    if (this.data.loadingMatched) return
+    this.setData({ loadingMatched: true })
+
+    const action = this.data.matchedEnabled ? 'disable' : 'enable'
+
+    try {
+      const res = await this.callMatch(action)
+      const result = res.result || {}
+
+      if (result.code === 0) {
+        if (action === 'enable') {
+          const expireAt = Number((result.data && result.data.expireAt) || Date.now() + 24 * 60 * 60 * 1000)
+          this.setData({
+            status: 'waiting',
+            matchedEnabled: true,
+            expireAt,
+            matchedCount: 0,
+            countdown: this.formatCountdown(expireAt),
+            tip: '已开启，等待其他用户匹配你'
+          })
+          this.cacheStatus('waiting', expireAt)
+          wx.showToast({ title: '被匹配已开启', icon: 'success' })
+        } else {
+          this.setData({
+            status: 'closed',
+            matchedEnabled: false,
+            expireAt: 0,
+            matchedCount: 0,
+            countdown: '',
+            tip: '已关闭，开启后 24 小时内都可以被匹配'
+          })
+          this.cacheStatus('closed', 0)
+          wx.showToast({ title: '被匹配已关闭', icon: 'success' })
+        }
+        this.startStatusPolling()
+      } else {
+        wx.showToast({ title: result.msg || '操作失败', icon: 'none' })
+      }
+    } catch (e) {
+      console.error('切换被匹配状态失败:', e)
+      wx.showToast({ title: '网络异常，请稍后再试', icon: 'none' })
+    } finally {
+      this.setData({ loadingMatched: false })
+    }
+  }
+})

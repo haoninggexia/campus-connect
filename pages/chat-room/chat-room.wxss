@@ -975,3 +975,28 @@
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
+
+.readonly-banner {
+  margin: 0 24rpx 20rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #c6a8ff;
+  background: rgba(123, 47, 255, 0.14);
+  border: 2rpx solid rgba(123, 47, 255, 0.32);
+}
+
+.back-icon {
+  font-size: 56rpx;
+  line-height: 1;
+  color: #00ffff;
+  text-shadow: 0 0 16rpx rgba(0, 255, 255, 0.6);
+}
+
+.more-icon {
+  font-size: 40rpx;
+  line-height: 1;
+  color: #ff6bff;
+  text-shadow: 0 0 16rpx rgba(255, 107, 255, 0.5);
+}

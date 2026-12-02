@@ -29,8 +29,47 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const BJ_OFFSET = 8 * 60 * 60 * 1000 // 北京时间相对 UTC 的偏移
 
 // closed 页内容默认值：数据库未配置这些字段时使用，前端无需发版即可改用云端配置
+const DEFAULT_MESSAGE = '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--山东医药技师学院！'
 const DEFAULT_GROUP_TEXT = '请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放'
 const DEFAULT_GROUP_TIP = '长按二维码可保存或识别'
+
+const MAX_UNIVERSITIES = 30
+const MAX_SCHOOL_NAME_LEN = 50
+
+// 默认大学表格：数据库尚未配置时的初始列表，管理页可逐校编辑内容
+const DEFAULT_UNIVERSITIES = [
+  '山东中医药大学',
+  '山东劳动职业技术学院',
+  '山东圣翰财贸职业学院',
+  '齐鲁工业大学',
+  '山东女子学院',
+  '山东师范大学',
+  '山东工艺美术学院'
+].map((name, i) => ({
+  id: 'u' + (i + 1),
+  name,
+  groupText: `请师哥师姐加入${name}官方微信群，群人数达到一定数量后通知大家开放`
+}))
+
+function normalizeUniversities(list) {
+  if (!Array.isArray(list)) return DEFAULT_UNIVERSITIES
+  const out = []
+  for (const item of list.slice(0, MAX_UNIVERSITIES)) {
+    if (!item || typeof item !== 'object') continue
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, MAX_SCHOOL_NAME_LEN) : ''
+    if (!name) continue
+    out.push({
+      id: typeof item.id === 'string' && item.id ? item.id : ('u' + (out.length + 1)),
+      name,
+      message: typeof item.message === 'string' ? item.message.slice(0, 200) : DEFAULT_MESSAGE,
+      groupText: typeof item.groupText === 'string' ? item.groupText.slice(0, 200) : DEFAULT_GROUP_TEXT,
+      groupTip: typeof item.groupTip === 'string' ? item.groupTip.slice(0, 100) : DEFAULT_GROUP_TIP,
+      qrFileId: typeof item.qrFileId === 'string' ? item.qrFileId.trim().slice(0, 500) : '',
+      showQr: item.showQr !== false
+    })
+  }
+  return out
+}
 
 // 默认配置：每晚 21:00 - 23:00（北京时间），全周生效
 // 数据库里还没有配置时会使用该默认值，保证功能开箱即用
@@ -44,7 +83,8 @@ const DEFAULT_CONFIG = {
   groupText: DEFAULT_GROUP_TEXT,
   groupTip: DEFAULT_GROUP_TIP,
   qrFileId: '',
-  showQr: true
+  showQr: true,
+  universities: DEFAULT_UNIVERSITIES
 }
 
 // 短缓存：避免首页 3 秒轮询把云函数调用量打满
@@ -211,6 +251,7 @@ function computeStatus(nowTs, config) {
   const groupTip = (typeof config.groupTip === 'string' && config.groupTip.trim())
     ? config.groupTip : DEFAULT_GROUP_TIP
   const showQr = config.showQr !== false
+  const universities = normalizeUniversities(config.universities)
 
   return {
     isOpen,
@@ -220,6 +261,7 @@ function computeStatus(nowTs, config) {
     groupText,
     groupTip,
     showQr,
+    universities,
     nextOpenTime: nextOpen ? nextOpen.startTs : null,
     nextCloseTime: openInterval ? openInterval.endTs : null,
     nextOpenTimeStr: nextOpen ? formatBJ(nextOpen.startTs).slice(11, 16) : '',

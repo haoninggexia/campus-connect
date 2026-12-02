@@ -190,3 +190,69 @@ page {
   color: #47507a;
   letter-spacing: 1rpx;
 }
+
+/* 大学表格 */
+.table-title {
+  font-size: 28rpx;
+  color: #9fb0d8;
+  text-align: center;
+  line-height: 1.7;
+  letter-spacing: 1rpx;
+  margin-bottom: 36rpx;
+}
+
+.university-table {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 70vh;
+  margin-bottom: 50rpx;
+}
+
+.table-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 96rpx;
+  padding: 18rpx 26rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  background: linear-gradient(180deg, rgba(0, 255, 255, 0.06) 0%, rgba(0, 120, 255, 0.03) 100%);
+  border: 2rpx solid rgba(0, 255, 255, 0.2);
+  margin-bottom: 16rpx;
+}
+
+.table-row-hover {
+  background: rgba(0, 255, 255, 0.14);
+  border-color: rgba(0, 255, 255, 0.55);
+}
+
+.table-index {
+  width: 48rpx;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: #5a6380;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-name {
+  flex: 1;
+  font-size: 30rpx;
+  color: #e6ecff;
+  letter-spacing: 2rpx;
+  line-height: 1.5;
+}
+
+.table-arrow {
+  margin-left: 12rpx;
+  font-size: 40rpx;
+  color: #00ffff;
+  line-height: 1;
+}
+
+.table-empty {
+  padding: 40rpx 0;
+  text-align: center;
+  font-size: 25rpx;
+  color: #47507a;
+}

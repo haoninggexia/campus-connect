@@ -47,6 +47,10 @@ Page({
     showQr: true,
     qrUploading: false,
 
+    // 大学表格：名称可在控制台编辑，点击学校进入逐校内容编辑
+    universities: [],
+    editingUniversityId: '',
+
     saving: false,
 
     // 邮箱订阅（按大学分类）
@@ -228,6 +232,15 @@ Page({
         groupTip: data.groupTip || '',
         qrFileId: data.qrFileId || '',
         showQr: data.showQr !== false,
+        universities: (data.universities || []).map(u => ({
+          id: u.id,
+          name: u.name || '',
+          message: u.message || '',
+          groupText: u.groupText || '',
+          groupTip: u.groupTip || '',
+          qrFileId: u.qrFileId || '',
+          showQr: u.showQr !== false
+        })),
         updateTimeStr: data.updateTime || ''
       })
     }).catch((e) => {
@@ -265,6 +278,103 @@ Page({
 
   onToggleShowQr(e) {
     this.setData({ showQr: e.detail.value })
+  },
+
+  // ==================== 大学表格编辑 ====================
+
+  onToggleUniversity(e) {
+    const id = e.currentTarget.dataset.id
+    this.setData({ editingUniversityId: this.data.editingUniversityId === id ? '' : id })
+  },
+
+  onUniversityFieldInput(e) {
+    const id = e.currentTarget.dataset.id
+    const field = e.currentTarget.dataset.field
+    const universities = this.data.universities.map(u =>
+      u.id === id ? Object.assign({}, u, { [field]: e.detail.value }) : u
+    )
+    this.setData({ universities })
+  },
+
+  onUniversityShowQrChange(e) {
+    const id = e.currentTarget.dataset.id
+    const universities = this.data.universities.map(u =>
+      u.id === id ? Object.assign({}, u, { showQr: e.detail.value }) : u
+    )
+    this.setData({ universities })
+  },
+
+  onAddUniversity() {
+    if (this.data.universities.length >= 30) {
+      wx.showToast({ title: '最多 30 所学校', icon: 'none' })
+      return
+    }
+    const id = 'u' + Date.now()
+    const universities = this.data.universities.concat([{
+      id,
+      name: '',
+      message: this.data.message || '',
+      groupText: this.data.groupText || '',
+      groupTip: this.data.groupTip || '',
+      qrFileId: '',
+      showQr: true
+    }])
+    this.setData({ universities, editingUniversityId: id })
+  },
+
+  onRemoveUniversity(e) {
+    const id = e.currentTarget.dataset.id
+    wx.showModal({
+      title: '删除学校',
+      content: '确定删除这所学校及其内容吗？删除后仍需点「保存配置」生效。',
+      success: (res) => {
+        if (!res.confirm) return
+        const universities = this.data.universities.filter(u => u.id !== id)
+        this.setData({
+          universities,
+          editingUniversityId: this.data.editingUniversityId === id ? '' : this.data.editingUniversityId
+        })
+      }
+    })
+  },
+
+  // 为某所学校上传二维码
+  onUploadUniversityQr(e) {
+    const id = e.currentTarget.dataset.id
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      success: (res) => {
+        const file = res.tempFiles && res.tempFiles[0]
+        if (!file) return
+        const ext = (file.tempFilePath.split('.').pop() || 'jpg').split('?')[0]
+        const cloudPath = `closed-config/${id}-qr-${Date.now()}.${ext}`
+        wx.showToast({ title: '上传中...', icon: 'loading', duration: 10000 })
+        wx.cloud.uploadFile({
+          cloudPath,
+          filePath: file.tempFilePath,
+          success: (up) => {
+            wx.hideToast()
+            if (!up || !up.fileID) {
+              wx.showToast({ title: '上传失败', icon: 'none' })
+              return
+            }
+            const universities = this.data.universities.map(u =>
+              u.id === id ? Object.assign({}, u, { qrFileId: up.fileID, showQr: true }) : u
+            )
+            this.setData({ universities })
+            wx.showToast({ title: '已上传，正在保存', icon: 'none' })
+            this.onSave()
+          },
+          fail: (err) => {
+            console.error('二维码上传失败:', err)
+            wx.hideToast()
+            wx.showToast({ title: '上传失败', icon: 'none' })
+          }
+        })
+      }
+    })
   },
 
   // 上传二维码到云存储，拿到 fileID 后自动保存配置（换图免发版）
@@ -445,7 +555,16 @@ Page({
       groupText: this.data.groupText || '',
       groupTip: this.data.groupTip || '',
       qrFileId: this.data.qrFileId || '',
-      showQr: this.data.showQr !== false
+      showQr: this.data.showQr !== false,
+      universities: this.data.universities.map(u => ({
+        id: u.id,
+        name: (u.name || '').trim(),
+        message: u.message || '',
+        groupText: u.groupText || '',
+        groupTip: u.groupTip || '',
+        qrFileId: u.qrFileId || '',
+        showQr: u.showQr !== false
+      }))
     }
   },
 

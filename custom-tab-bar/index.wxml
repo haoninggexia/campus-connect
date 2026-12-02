@@ -8,5 +8,6 @@
     bindtap="switchTab"
   >
     <text class="tab-text">{{item.text}}</text>
+    <view class="unread-badge" wx:if="{{index === 1 && unreadTotal > 0}}">{{unreadBadgeText}}</view>
   </view>
 </view>

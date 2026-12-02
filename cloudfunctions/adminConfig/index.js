@@ -21,6 +21,28 @@ const ADMIN_DOC_ID = 'admin'
 // 首次使用（admin 文档不存在）时的默认管理密码，务必登录后立即修改
 const DEFAULT_ADMIN_PASSWORD = 'echo@2026'
 
+const DEFAULT_MESSAGE = '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--山东医药技师学院！'
+const DEFAULT_GROUP_TEXT = '请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放'
+const DEFAULT_GROUP_TIP = '长按二维码可保存或识别'
+
+const DEFAULT_UNIVERSITIES = [
+  '山东中医药大学',
+  '山东劳动职业技术学院',
+  '山东圣翰财贸职业学院',
+  '齐鲁工业大学',
+  '山东女子学院',
+  '山东师范大学',
+  '山东工艺美术学院'
+].map((name, i) => ({
+  id: 'u' + (i + 1),
+  name,
+  message: DEFAULT_MESSAGE,
+  groupText: `请师哥师姐加入${name}官方微信群，群人数达到一定数量后通知大家开放`,
+  groupTip: DEFAULT_GROUP_TIP,
+  qrFileId: '',
+  showQr: true
+}))
+
 const DEFAULT_CONFIG = {
   enabled: true,
   message: '',
@@ -28,10 +50,11 @@ const DEFAULT_CONFIG = {
     { days: [1, 2, 3, 4, 5, 6, 7], start: '21:00', end: '23:00' }
   ],
   datesOverride: {},
-  groupText: '请师哥师姐加入官方微信群，群人数达到一定数量后通知大家开放',
-  groupTip: '长按二维码可保存或识别',
+  groupText: DEFAULT_GROUP_TEXT,
+  groupTip: DEFAULT_GROUP_TIP,
   qrFileId: '',
-  showQr: true
+  showQr: true,
+  universities: DEFAULT_UNIVERSITIES
 }
 
 const MAX_WINDOWS = 6
@@ -40,6 +63,8 @@ const MAX_GROUP_TEXT_LEN = 200
 const MAX_TIP_LEN = 100
 const MAX_FILE_ID_LEN = 500
 const MAX_DATE_OVERRIDES = 30
+const MAX_UNIVERSITIES = 30
+const MAX_SCHOOL_NAME_LEN = 50
 const MAX_FAIL = 5
 const LOCK_MS = 5 * 60 * 1000
 
@@ -250,6 +275,26 @@ async function loadConfig() {
   }
 }
 
+function sanitizeUniversities(list) {
+  if (!Array.isArray(list)) return DEFAULT_UNIVERSITIES
+  const out = []
+  for (const item of list.slice(0, MAX_UNIVERSITIES)) {
+    if (!item || typeof item !== 'object') continue
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, MAX_SCHOOL_NAME_LEN) : ''
+    if (!name) continue
+    out.push({
+      id: typeof item.id === 'string' && item.id ? item.id : ('u' + (out.length + 1)),
+      name,
+      message: typeof item.message === 'string' ? item.message.slice(0, MAX_GROUP_TEXT_LEN) : DEFAULT_MESSAGE,
+      groupText: typeof item.groupText === 'string' ? item.groupText.slice(0, MAX_GROUP_TEXT_LEN) : DEFAULT_GROUP_TEXT,
+      groupTip: typeof item.groupTip === 'string' ? item.groupTip.slice(0, MAX_TIP_LEN) : DEFAULT_GROUP_TIP,
+      qrFileId: typeof item.qrFileId === 'string' ? item.qrFileId.trim().slice(0, MAX_FILE_ID_LEN) : '',
+      showQr: item.showQr !== false
+    })
+  }
+  return out
+}
+
 function normalizeConfig(raw) {
   const source = raw || {}
   return {
@@ -259,12 +304,13 @@ function normalizeConfig(raw) {
     datesOverride: sanitizeDatesOverride(source.datesOverride),
     groupText: typeof source.groupText === 'string'
       ? source.groupText.trim().slice(0, MAX_GROUP_TEXT_LEN)
-      : DEFAULT_CONFIG.groupText,
+      : DEFAULT_GROUP_TEXT,
     groupTip: typeof source.groupTip === 'string'
       ? source.groupTip.trim().slice(0, MAX_TIP_LEN)
-      : DEFAULT_CONFIG.groupTip,
+      : DEFAULT_GROUP_TIP,
     qrFileId: typeof source.qrFileId === 'string' ? source.qrFileId.trim().slice(0, MAX_FILE_ID_LEN) : '',
-    showQr: source.showQr !== false
+    showQr: source.showQr !== false,
+    universities: sanitizeUniversities(source.universities)
   }
 }
 
@@ -279,6 +325,7 @@ function packConfig(raw) {
     groupTip: config.groupTip,
     qrFileId: config.qrFileId,
     showQr: config.showQr,
+    universities: config.universities,
     isOpen: raw && typeof raw.isOpen === 'boolean' ? raw.isOpen : undefined,
     lastToggleReason: (raw && raw.lastToggleReason) || '',
     lastToggleTime: toStr(raw && raw.lastToggleTime),

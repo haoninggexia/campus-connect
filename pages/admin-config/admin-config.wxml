@@ -154,6 +154,74 @@ module.exports = {
       </view>
     </view>
 
+    <!-- 大学表格 -->
+    <view class="card">
+      <view class="card-title">
+        <text>大学表格（首页列表）</text>
+        <text class="card-action" bindtap="onAddUniversity">+ 添加学校</text>
+      </view>
+      <view class="row-tip block">修改学校名称或内容后，点「保存配置」生效。点击学校可展开编辑该校专属页面。</view>
+
+      <view class="uni-item" wx:for="{{universities}}" wx:key="id">
+        <view class="uni-head">
+          <text class="uni-idx">{{index + 1}}</text>
+          <input
+            class="uni-name-input"
+            value="{{item.name}}"
+            maxlength="50"
+            placeholder="输入学校名称"
+            placeholder-class="ph"
+            data-id="{{item.id}}"
+            data-field="name"
+            bindinput="onUniversityFieldInput"
+          />
+          <text class="uni-toggle" data-id="{{item.id}}" bindtap="onToggleUniversity">{{editingUniversityId === item.id ? '收起' : '编辑'}}</text>
+          <text class="window-del" data-id="{{item.id}}" bindtap="onRemoveUniversity">删除</text>
+        </view>
+
+        <view class="uni-body" wx:if="{{editingUniversityId === item.id}}">
+          <view class="row column">
+            <text class="row-label">该校提示文案</text>
+            <input class="text-input" value="{{item.message}}" maxlength="200"
+              placeholder="该校未开放页主文案" placeholder-class="ph"
+              data-id="{{item.id}}" data-field="message" bindinput="onUniversityFieldInput" />
+          </view>
+
+          <view class="row column">
+            <text class="row-label">该校微信群引导文字</text>
+            <input class="text-input" value="{{item.groupText}}" maxlength="200"
+              placeholder="请师哥师姐加入官方微信群……" placeholder-class="ph"
+              data-id="{{item.id}}" data-field="groupText" bindinput="onUniversityFieldInput" />
+          </view>
+
+          <view class="row column">
+            <text class="row-label">该校二维码提示</text>
+            <input class="text-input" value="{{item.groupTip}}" maxlength="100"
+              placeholder="长按二维码可保存或识别" placeholder-class="ph"
+              data-id="{{item.id}}" data-field="groupTip" bindinput="onUniversityFieldInput" />
+          </view>
+
+          <view class="row">
+            <view class="row-left">
+              <text class="row-label">显示该校二维码</text>
+            </view>
+            <switch checked="{{item.showQr}}" color="#00ffff" data-id="{{item.id}}" bindchange="onUniversityShowQrChange" />
+          </view>
+
+          <view class="row column">
+            <text class="row-label">该校二维码（云存储 FileID）</text>
+            <text class="row-tip">上传后自动保存配置</text>
+            <input class="text-input mono-input" value="{{item.qrFileId}}"
+              placeholder="cloud:// 开头，留空则不显示二维码" placeholder-class="ph"
+              data-id="{{item.id}}" data-field="qrFileId" bindinput="onUniversityFieldInput" />
+            <button class="upload-btn" data-id="{{item.id}}" bindtap="onUploadUniversityQr" hover-class="none">上传该校二维码</button>
+          </view>
+        </view>
+      </view>
+
+      <view class="empty" wx:if="{{universities.length === 0}}">暂无学校，点击右上角添加</view>
+    </view>
+
     <!-- 开放时段 -->
     <view class="card">
       <view class="card-title">

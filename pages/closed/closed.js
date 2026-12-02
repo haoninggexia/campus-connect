@@ -11,14 +11,12 @@ Page({
     countdown: '',
     scheduleText: '',
     nextOpenTime: 0,
-    groupText: '',
-    groupTip: '',
-    showQr: false,
-    qrUrl: '',
-    qrConfigured: false
+    universities: []
   },
 
-  onLoad() {
+  onLoad(options) {
+    // 预览模式：带 ?preview=1 时强制渲染未开放页，正常用户不受影响
+    this._preview = !!(options && options.preview === '1')
     this._serverOffset = 0 // 服务端时间 - 本地时间
     this._entering = false
     this._checking = false
@@ -61,6 +59,34 @@ Page({
     this.setData({ checking: true })
 
     try {
+      if (this._preview) {
+        // 预览模式：用 release 环境拉真实配置，但强制当成未开放来渲染
+        const res = await wx.cloud.callFunction({
+          name: 'getAppStatus',
+          data: { force: true, envVersion: 'release' }
+        })
+        const status = Object.assign({}, (res && res.result) || {}, {
+          isOpen: false,
+          reason: 'preview'
+        })
+        if (!status.message) status.message = '预览模式：当前未开放提示语'
+        if (!status.todayWindowsText) status.todayWindowsText = '21:00 - 23:00'
+        if (!status.nextOpenTime) status.nextOpenTime = Date.now() + 2 * 60 * 60 * 1000
+        if (!status.universities || !status.universities.length) {
+          status.universities = [{
+            id: 'preview',
+            name: '示例大学（预览）',
+            message: '',
+            groupText: '预览引导文字',
+            groupTip: '长按二维码可保存或识别',
+            qrFileId: '',
+            showQr: true
+          }]
+        }
+        this.applyClosedStatus(status)
+        return
+      }
+
       const res = await wx.cloud.callFunction({
         name: 'getAppStatus',
         data: { force: !!this._needForce, envVersion: getApp().globalData.envVersion }
@@ -99,11 +125,15 @@ Page({
       message: status.message || '我们打造了一个纯绿色同校交友平台，这绝不是又一个校园论坛，而是1对1在线聊天室，正在攻克第一所院校--山东医药技师学院！',
       scheduleText: status.todayWindowsText || '',
       nextOpenTime: status.nextOpenTime || 0,
-      groupText: status.groupText || '',
-      groupTip: status.groupTip || '',
-      showQr: status.showQr !== false,
-      qrUrl: status.qrUrl || '',
-      qrConfigured: !!status.qrConfigured
+      universities: (status.universities || []).map(u => ({
+        id: u.id,
+        name: u.name,
+        message: u.message || '',
+        groupText: u.groupText || '',
+        groupTip: u.groupTip || '',
+        qrFileId: u.qrFileId || '',
+        showQr: u.showQr !== false
+      }))
     })
     this.startTimers()
   },
@@ -113,7 +143,7 @@ Page({
       this.tick()
       this._tickTimer = setInterval(() => this.tick(), 1000)
     }
-    if (!this._pollTimer) {
+    if (!this._pollTimer && !this._preview) {
       this._pollTimer = setInterval(() => {
         this.checkStatus()
       }, POLL_INTERVAL)
@@ -131,6 +161,7 @@ Page({
     if (remain <= 0) {
       // 到点：立即强制复查（绕过云函数短缓存）
       this.setData({ countdown: '00:00:00' })
+      if (this._preview) return
       if (!this._checking) {
         this._needForce = true
         this.checkStatus()
@@ -153,11 +184,26 @@ Page({
     return n < 10 ? '0' + n : '' + n
   },
 
-  // 点击二维码 -> 预览大图（可长按保存/识别）
-  onPreviewQr() {
-    const url = this.data.qrUrl
-    if (!url) return
-    wx.previewImage({ current: url, urls: [url] })
+  // 点击大学 -> 跳转到该校专属未开放页，携带该校内容
+  onUniversityTap(e) {
+    const id = e.currentTarget.dataset.id
+    const item = this.data.universities.find(u => u.id === id)
+    if (!item) return
+    const payload = encodeURIComponent(JSON.stringify({
+      id: item.id,
+      name: item.name,
+      message: item.message,
+      groupText: item.groupText,
+      groupTip: item.groupTip,
+      qrFileId: item.qrFileId,
+      showQr: item.showQr
+    }))
+    wx.navigateTo({
+      url: `/pages/university-detail/university-detail?data=${payload}`,
+      fail: (err) => {
+        console.error('打开学校页失败:', err)
+      }
+    })
   },
 
   // 隐藏入口：长按 LOGO 打开管理页（页面无任何可见入口）
