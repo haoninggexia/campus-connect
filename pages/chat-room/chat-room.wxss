@@ -125,6 +125,21 @@
   flex-direction: column;
 }
 
+.message-time-row {
+  display: flex;
+  justify-content: center;
+  margin: 18rpx 0 8rpx;
+}
+
+.message-time {
+  padding: 4rpx 16rpx;
+  border-radius: 18rpx;
+  background: rgba(10, 10, 30, 0.72);
+  color: #7a739f;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
 .message-item {
   margin-bottom: 16rpx;
 }

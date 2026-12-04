@@ -27,6 +27,9 @@
   <!-- 消息区域 -->
   <view class="chat-messages" wx:if="{{messagesLoaded || messages.length > 0}}" style="--chat-font-size: {{fontSize}}rpx">
     <block wx:for="{{messages}}" wx:key="timestamp" wx:for-item="msg" wx:for-index="index">
+      <view class="message-time-row" wx:if="{{msg.timeText}}">
+        <text class="message-time">{{msg.timeText}}</text>
+      </view>
       <view class="message-item {{msg.from.userID === userInfo.userID ? 'self' : 'other'}}">
         <image class="avatar clickable" wx:if="{{msg.from.userID !== userInfo.userID}}"
                src="{{cachedTempAvatars[msg.from.userID] || msg.from.customAvatar || msg.from.avatarUrl || otherUser.avatarUrl}}"

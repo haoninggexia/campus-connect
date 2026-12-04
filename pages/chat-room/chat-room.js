@@ -270,6 +270,9 @@ Page({
       const t2 = b.sendTime ? new Date(b.sendTime).getTime() : 0
       return t1 - t2
     })
+    messages.forEach(msg => {
+      if (msg) msg.timeText = this.formatTime(msg.sendTime)
+    })
 
     let otherUser = null
     for (const msg of messages) {
@@ -433,6 +436,9 @@ Page({
           const timeA = a.sendTime ? new Date(a.sendTime).getTime() : 0
           const timeB = b.sendTime ? new Date(b.sendTime).getTime() : 0
           return timeA - timeB // 升序排列，最早的消息在最前，最新的在最后
+        })
+        messages.forEach(msg => {
+          if (msg) msg.timeText = this.formatTime(msg.sendTime)
         })
 
         this.cacheMessages(messages)
@@ -1139,12 +1145,31 @@ Page({
     }
   },
 
-  // 格式化时间
+  // 格式化每条消息的发送时间
   formatTime(time) {
+    if (!time) return ''
     const date = new Date(time)
-    const hour = date.getHours().toString().padStart(2, '0')
-    const minute = date.getMinutes().toString().padStart(2, '0')
-    return `${hour}:${minute}`
+    if (isNaN(date.getTime())) return ''
+
+    const pad = n => String(n).padStart(2, '0')
+    const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+    const now = new Date()
+
+    const isSameDay = (a, b) =>
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate()
+
+    if (isSameDay(date, now)) return hm
+
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    if (isSameDay(date, yesterday)) return `昨天 ${hm}`
+
+    if (date.getFullYear() === now.getFullYear()) {
+      return `${date.getMonth() + 1}月${date.getDate()}日 ${hm}`
+    }
+    return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hm}`
   },
 
   // 判断是否是自己发送的消息
