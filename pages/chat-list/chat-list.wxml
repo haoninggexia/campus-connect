@@ -6,22 +6,6 @@
 
   <view class="action-card match-card">
     <button class="action-btn match-btn" loading="{{loadingMatch}}" disabled="{{loadingMatch}}" bindtap="onMatch">匹配</button>
-    <view class="btn-desc">立即匹配一位开启「被匹配」的用户</view>
-  </view>
-
-  <view class="action-card matched-card">
-    <button class="action-btn matched-btn {{matchedEnabled ? 'active' : ''}}" loading="{{loadingMatched}}" disabled="{{loadingMatched}}" bindtap="onToggleMatched">
-      {{matchedEnabled ? '关闭被匹配' : '被匹配'}}
-    </button>
-    <view class="btn-desc">开启后 24 小时内都可以被匹配</view>
-
-    <view class="status-panel" wx:if="{{matchedEnabled}}">
-      <view class="status-dot"></view>
-      <text>开启中 · 剩余 {{countdown}}</text>
-    </view>
-    <view class="status-panel idle" wx:elif="{{status === 'matched'}}">
-      已匹配到用户，请到「消息」页进入聊天
-    </view>
-    <view class="tip">{{tip}}</view>
+    <view class="btn-desc">立即匹配一位已注册用户</view>
   </view>
 </view>

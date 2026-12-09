@@ -1,5 +1,5 @@
-// 云函数入口：离线（异步）聊天室的匹配与“被匹配”状态
-// action: enable | disable | status | find
+// 云函数入口：从已注册用户中随机匹配一个对象，创建离线聊天室
+// action: register | find
 const cloud = require('wx-server-sdk')
 
 cloud.init({
@@ -9,12 +9,11 @@ cloud.init({
 const db = cloud.database()
 const _ = db.command
 
-const POOL_COLLECTION = 'match_pool'
+const USERS_COLLECTION = 'users'
 const ROOM_COLLECTION = 'chat_rooms'
-const MATCH_DURATION = 24 * 60 * 60 * 1000
 
 async function ensureCollections() {
-  for (const name of [POOL_COLLECTION, ROOM_COLLECTION]) {
+  for (const name of [USERS_COLLECTION, ROOM_COLLECTION]) {
     try {
       await db.createCollection(name)
     } catch (e) {
@@ -43,20 +42,36 @@ function makeRoomId() {
   return `room_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-async function expireWaitingPools(now) {
-  try {
-    await db.collection(POOL_COLLECTION).where({
-      status: 'waiting',
-      expireAt: _.lte(new Date(now))
-    }).update({
-      data: {
-        status: 'expired',
-        updateTime: db.serverDate()
-      }
-    })
-  } catch (e) {
-    console.warn('清理过期被匹配状态失败:', e)
+async function upsertRegisteredUser(openid, user) {
+  const [byOpenid, byUserID] = await Promise.all([
+    db.collection(USERS_COLLECTION).where({ _openid: openid }).limit(1).get(),
+    db.collection(USERS_COLLECTION).where({ userID: user.userID }).limit(1).get()
+  ])
+
+  const existing = byOpenid.data[0] || byUserID.data[0] || null
+  const data = {
+    userID: user.userID,
+    nickName: user.nickName,
+    avatarUrl: user.avatarUrl,
+    customAvatar: user.customAvatar,
+    gender: user.gender,
+    university: user.university,
+    updateTime: db.serverDate()
   }
+
+  if (existing) {
+    await db.collection(USERS_COLLECTION).doc(existing._id).update({ data })
+    return existing
+  }
+
+  await db.collection(USERS_COLLECTION).add({
+    data: {
+      _openid: openid,
+      ...data,
+      createTime: db.serverDate()
+    }
+  })
+  return null
 }
 
 // 允许多会话，但避免同一个用户与同一伙伴重复建立进行中的聊天
@@ -83,219 +98,88 @@ async function hasActiveRoomWith(openid, userID, targetOpenid, targetUserID) {
   }
 }
 
-async function getPool(openid) {
-  try {
-    const res = await db.collection(POOL_COLLECTION).doc(openid).get()
-    return res.data || null
-  } catch (e) {
-    return null
+function shuffle(list) {
+  const arr = list.slice()
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
   }
-}
-
-async function upsertPool(openid, data) {
-  let updated = false
-  try {
-    const res = await db.collection(POOL_COLLECTION).doc(openid).update({ data })
-    updated = !!(res && res.stats && res.stats.updated)
-  } catch (e) {
-    updated = false
-  }
-
-  if (updated) return
-
-  try {
-    await db.collection(POOL_COLLECTION).add({
-      data: {
-        _id: openid,
-        createTime: db.serverDate(),
-        ...data
-      }
-    })
-  } catch (e) {
-    const res = await db.collection(POOL_COLLECTION).doc(openid).update({ data })
-    if (!res || !res.stats || !res.stats.updated) throw e
-  }
-}
-
-async function closePool(openid) {
-  try {
-    await db.collection(POOL_COLLECTION).doc(openid).update({
-      data: {
-        status: 'closed',
-        matchedWith: '',
-        roomId: '',
-        updateTime: db.serverDate()
-      }
-    })
-  } catch (e) {
-    // 文档不存在时无需处理
-  }
+  return arr
 }
 
 exports.main = async (event, context) => {
-  const wxContext = cloud.getWXContext()
-  const openid = wxContext.OPENID
-
+  const openid = cloud.getWXContext().OPENID
   if (!openid) {
     return { code: 401, msg: '无法获取用户身份' }
   }
 
-  const action = event.action || 'status'
-  const userID = (event.userInfo && event.userInfo.userID) || ''
-  const now = Date.now()
+  const action = event.action || 'find'
+  const me = normalizeUser(event.userInfo, openid)
 
   try {
     await ensureCollections()
-    await expireWaitingPools(now)
 
-    if (action === 'enable') {
-      const userInfo = normalizeUser(event.userInfo, openid)
-      const expireAt = now + MATCH_DURATION
-
-      await upsertPool(openid, {
-        status: 'waiting',
-        userOpenid: openid,
-        userInfo,
-        expireAt: new Date(expireAt),
-        matchedWith: '',
-        roomId: '',
-        matchedAt: null,
-        matchCount: 0,
-        updateTime: db.serverDate()
-      })
-
-      return {
-        code: 0,
-        msg: '被匹配已开启',
-        data: { expireAt, userInfo }
-      }
+    if (action === 'register') {
+      await upsertRegisteredUser(openid, me)
+      return { code: 0, msg: '注册成功', data: me }
     }
 
-    if (action === 'disable') {
-      await closePool(openid)
-      return { code: 0, msg: '被匹配已关闭' }
-    }
-
-    if (action === 'status') {
-      const pool = await getPool(openid)
-      let status = 'closed'
-      let expireAt = 0
-      let matchedCount = 0
-
-      if (pool) {
-        status = pool.status || 'closed'
-        expireAt = pool.expireAt ? new Date(pool.expireAt).getTime() : 0
-        matchedCount = pool.matchCount || 0
-
-        // 旧版被匹配后状态会变成 matched；多会话模式下继续视为开启
-        if (status === 'matched' && expireAt > now) {
-          await db.collection(POOL_COLLECTION).doc(openid).update({
-            data: { status: 'waiting', updateTime: db.serverDate() }
-          })
-          status = 'waiting'
-        }
-        if (status === 'waiting' && expireAt && expireAt <= now) {
-          status = 'expired'
-        }
-      }
-
-      return {
-        code: 0,
-        msg: '获取成功',
-        data: {
-          status,
-          expireAt,
-          matchedCount,
-          matchedUser: pool && pool.userInfo ? pool.userInfo : null
-        }
-      }
+    if (action === 'enable' || action === 'disable' || action === 'status') {
+      return { code: 410, msg: '被匹配功能已下线' }
     }
 
     if (action === 'find') {
-      const candidateCondition = {
-        status: 'waiting',
-        userOpenid: _.neq(openid),
-        expireAt: _.gt(new Date(now))
-      }
-      if (userID) {
-        candidateCondition['userInfo.userID'] = _.neq(userID)
-      }
+      await upsertRegisteredUser(openid, me)
 
-      const candidatesRes = await db.collection(POOL_COLLECTION)
-        .where(candidateCondition)
+      const res = await db.collection(USERS_COLLECTION)
         .orderBy('createTime', 'asc')
-        .limit(20)
+        .limit(100)
         .get()
 
-      const candidates = candidatesRes.data || []
+      const candidates = shuffle(
+        (res.data || []).filter((user) => {
+          const userID = user.userID || ''
+          const userOpenid = user._openid || ''
+          return userID && userID !== me.userID && userOpenid !== openid
+        })
+      )
+
       if (candidates.length === 0) {
         return { code: 404, msg: '暂时没有可匹配的用户，请稍后再试' }
       }
 
-      const seeker = normalizeUser(event.userInfo, openid)
-      const roomId = makeRoomId()
-      let matchedCandidate = null
-      let skippedDuplicate = 0
-
+      let partnerUser = null
       for (const candidate of candidates) {
-        const candidateUserID = candidate.userInfo && candidate.userInfo.userID
-        if (await hasActiveRoomWith(openid, userID, candidate.userOpenid, candidateUserID)) {
-          skippedDuplicate++
+        if (await hasActiveRoomWith(openid, me.userID, candidate._openid || '', candidate.userID)) {
           continue
         }
+        partnerUser = candidate
+        break
+      }
 
-        const claimRes = await db.collection(POOL_COLLECTION).where({
-          _id: candidate._id,
-          status: 'waiting',
-          expireAt: _.gt(new Date(now))
-        }).update({
-          data: {
-            status: 'waiting',
-            matchedWith: openid,
-            roomId,
-            matchedAt: db.serverDate(),
-            matchCount: _.inc(1),
-            updateTime: db.serverDate()
-          }
-        })
+      if (!partnerUser) {
+        return { code: 404, msg: '暂无新的可匹配用户，请稍后再试' }
+      }
 
-        if (claimRes && claimRes.stats && claimRes.stats.updated === 1) {
-          matchedCandidate = candidate
-          break
+      const partner = normalizeUser(partnerUser, partnerUser._openid || '')
+      const roomId = makeRoomId()
+
+      await db.collection(ROOM_COLLECTION).add({
+        data: {
+          _id: roomId,
+          university: '',
+          status: 2,
+          roomName: `${me.nickName} · ${partner.nickName}`,
+          user1: me,
+          user2: partner,
+          user1Openid: openid,
+          user2Openid: partnerUser._openid || '',
+          messages: [],
+          createTime: db.serverDate(),
+          lastActiveTime: db.serverDate(),
+          matchType: 'registered'
         }
-      }
-
-      if (!matchedCandidate) {
-        return {
-          code: 404,
-          msg: skippedDuplicate > 0
-            ? '暂无新的可匹配用户，请稍后再试'
-            : '刚刚被其他用户匹配，请再试一次'
-        }
-      }
-
-      const partner = normalizeUser(matchedCandidate.userInfo, matchedCandidate.userOpenid)
-
-      try {
-        await db.collection(ROOM_COLLECTION).add({
-          data: {
-            _id: roomId,
-            university: '',
-            status: 2,
-            roomName: `${seeker.nickName} · ${partner.nickName}`,
-            user1: seeker,
-            user2: partner,
-            user1Openid: openid,
-            user2Openid: matchedCandidate.userOpenid,
-            messages: [],
-            createTime: db.serverDate(),
-            lastActiveTime: db.serverDate(),
-            matchType: 'offline'
-          }
-        })
-      } catch (e) {
-        throw e
-      }
+      })
 
       return {
         code: 0,

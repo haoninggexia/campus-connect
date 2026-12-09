@@ -43,6 +43,17 @@ App({
         return userInfo
     },
 
+    ensureRegisteredUser() {
+        if (!wx.cloud) return
+        const userInfo = this.ensureLocalUser()
+        wx.cloud.callFunction({
+            name: 'matchRoom',
+            data: { action: 'register', userInfo }
+        }).catch(e => {
+            console.warn('注册用户失败:', e)
+        })
+    },
+
     setUnreadTotal(total) {
         const value = Math.max(0, Number(total) || 0)
         this.globalData.unreadTotal = value
@@ -130,6 +141,9 @@ App({
         this.appIMDelegate = new AppIMDelegate(this);
         this.appIMDelegate.onLaunch(options);
 
+        // 注册当前用户，使其可被其他用户匹配
+        this.ensureRegisteredUser();
+
         // tabBar“消息”总未读角标
         this.startUnreadPolling();
     },
@@ -145,6 +159,7 @@ App({
         if (this.appIMDelegate) {
             this.appIMDelegate.onShow(options);
         }
+        this.ensureRegisteredUser();
         this.startUnreadPolling();
     }
 });
