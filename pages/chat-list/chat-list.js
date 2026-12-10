@@ -22,6 +22,13 @@ Page({
     }
   },
 
+  onGoChristmas() {
+    wx.navigateTo({
+      url: '/pages/christmas/index',
+      fail: (e) => console.error('打开圣诞树失败:', e)
+    })
+  },
+
   openRoom(roomId) {
     if (!roomId || this._navigateTimer) return
 

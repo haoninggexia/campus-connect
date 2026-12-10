@@ -134,6 +134,48 @@ page {
   color: #6f689a;
 }
 
+.feature-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30rpx 32rpx;
+  border-color: rgba(255, 105, 150, 0.28);
+  box-shadow: 0 0 40rpx rgba(255, 105, 150, 0.12);
+}
+
+.feature-head {
+  display: flex;
+  align-items: center;
+}
+
+.feature-icon {
+  width: 88rpx;
+  height: 88rpx;
+  margin-right: 24rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, rgba(255, 105, 150, 0.22), rgba(123, 47, 255, 0.22));
+  font-size: 46rpx;
+}
+
+.feature-title {
+  font-size: 32rpx;
+  font-weight: 900;
+  color: #fff2f8;
+}
+
+.feature-desc {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #9b94c4;
+}
+
+.feature-arrow {
+  font-size: 48rpx;
+  color: #ff9fc8;
+}
+
 @keyframes breathe {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.8); }

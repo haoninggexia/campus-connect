@@ -11,7 +11,8 @@
     "pages/font-size/font-size",
     "pages/admin-config/admin-config",
     "pages/user-agreement/user-agreement",
-    "pages/privacy-policy/privacy-policy"
+    "pages/privacy-policy/privacy-policy",
+    "pages/christmas/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",
@@ -40,5 +41,6 @@
       }
     ]
   },
+  "__usePrivacyCheck__": true,
   "sitemapLocation": "sitemap.json"
 }

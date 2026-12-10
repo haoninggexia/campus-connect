@@ -8,4 +8,15 @@
     <button class="action-btn match-btn" loading="{{loadingMatch}}" disabled="{{loadingMatch}}" bindtap="onMatch">匹配</button>
     <view class="btn-desc">立即匹配一位已注册用户</view>
   </view>
+
+  <view class="action-card feature-card" bindtap="onGoChristmas">
+    <view class="feature-head">
+      <view class="feature-icon">🎄</view>
+      <view>
+        <view class="feature-title">圣诞树留言箱</view>
+        <view class="feature-desc">种一棵树 · 朋友挂祝福 · 平安夜拆开</view>
+      </view>
+    </view>
+    <view class="feature-arrow">›</view>
+  </view>
 </view>
