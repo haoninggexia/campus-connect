@@ -1,7 +1,10 @@
 {
-  "navigationBarBackgroundColor": "#12082b",
+  "navigationBarBackgroundColor": "#17101f",
   "navigationBarTextStyle": "white",
   "navigationBarTitleText": "圣诞树留言箱",
-  "backgroundColor": "#12082b",
+  "backgroundColor": "#17101f",
+  "backgroundColorTop": "#17101f",
+  "backgroundColorBottom": "#17101f",
+  "enablePullDownRefresh": true,
   "disableScroll": false
 }

@@ -1,243 +1,381 @@
 <!--pages/christmas/index.wxml-->
 <view class="page">
-  <!-- 顶部胶囊入口 -->
-  <view class="topbar">
-    <view class="pill" bindtap="onGoMyTree">👤 我的</view>
-    <button class="pill" open-type="share">🎁 送祝福</button>
-    <view class="pill" bindtap="onViewBlessings">🔔 祝福</view>
-  </view>
 
-  <!-- 未种树 / 加载中 -->
-  <view wx:if="{{stage === 'loading' || stage === 'landing'}}" class="landing">
-    <view class="landing-tag">🎄 平安夜限定</view>
-    <view class="landing-title">种一棵你的圣诞树</view>
-    <view class="countdown-pill">距平安夜 20:00 拆信还剩 {{countdownDays}} 天</view>
+  <!-- ======== 我的树全景页 ======== -->
+  <view wx:if="{{showMyTreeFull}}" class="full-scene" style="background:{{sceneBg}}">
+    <view class="full-stars" wx:if="{{sceneProps==='stars'||sceneProps==='aurora'}}">
+      <view class="fs s1">✦</view><view class="fs s2">✧</view><view class="fs s3">✦</view>
+      <view class="fs s4">✧</view><view class="fs s5">✦</view><view class="fs s6">✧</view>
+    </view>
+    <view wx:if="{{sceneMoon}}" class="full-moon"></view>
+    <view class="full-beam"></view>
+    <view class="full-sun"></view>
 
-    <view class="landing-scene" style="background:{{sceneBg}}">
-      <view class="star star-a">✦</view>
-      <view class="star star-b">✧</view>
-      <view class="star star-c">✦</view>
-      <view class="mini-tree">
-        <view class="mini-topper">{{topperEmoji}}</view>
-        <view class="mini-layer l1" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="mini-layer l2" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="mini-layer l3" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="mini-trunk"></view>
-        <view class="mini-ornament o1">❤️</view>
-        <view class="mini-ornament o2">🎁</view>
-        <view class="mini-ornament o3">⭐</view>
+    <view class="full-tree">
+      <image class="tree-art" src="{{treeArt}}" mode="aspectFit"></image>
+      <view class="ft-topper">{{topperEmoji}}</view>
+    </view>
+
+    <view class="full-sign">
+      <view class="full-sign-name">{{tree.ownerName}}的树</view>
+      <view class="full-sign-count" bindtap="onOpenReceived">收到 {{receivedList.length}} 个 ›</view>
+    </view>
+
+    <view class="full-bottom">
+      <view class="full-steps">
+        <view class="fstep"><text class="fstep-no done">✓</text>种一棵树</view>
+        <view class="fstep"><text class="fstep-no">2</text>朋友来挂祝福</view>
+        <view class="fstep"><text class="fstep-no">3</text>平安夜一起拆开</view>
       </view>
-      <view class="landing-snow"></view>
+      <view class="full-actions">
+        <button class="fbtn ghost" bindtap="onGoBless">给朋友送祝福</button>
+        <button class="fbtn primary" open-type="share">邀请朋友来挂祝福</button>
+      </view>
     </view>
 
-    <view class="steps">
-      <view class="step"><text class="step-no">1</text>种一棵树</view>
-      <view class="step"><text class="step-no">2</text>朋友来挂祝福</view>
-      <view class="step"><text class="step-no">3</text>平安夜一起拆开</view>
-    </view>
-
-    <button class="big-btn" bindtap="onGoPlant">种一棵我的圣诞树</button>
+    <view class="full-close" bindtap="onCloseMyTree">×</view>
   </view>
 
-  <!-- 已有树 / 访客树 -->
+  <!-- ======== 主页面 ======== -->
   <block wx:else>
-    <view class="title-wrap">
+
+    <!-- 顶部工具栏 -->
+    <view class="topbar">
+      <view class="pill-back" bindtap="onGoMyTree">
+        <text class="back-arrow">‹</text>
+        <text class="back-text">{{isOwner ? '我的' : '我的树'}}</text>
+      </view>
+      <view class="icon-btn" bindtap="onOpenDecorate">📷</view>
+      <view class="icon-btn" bindtap="onViewSentBlessings">👥</view>
+      <view class="icon-btn" bindtap="onOpenReceived">🔔</view>
+    </view>
+
+    <!-- 标题区 -->
+    <view class="title-wrap" wx:if="{{stage !== 'landing' && stage !== 'loading'}}">
       <view class="tree-title">{{tree.ownerName}}的圣诞树</view>
-      <view class="countdown-pill">平安夜 20:00 拆开 · 还有 {{countdownDays}} 天</view>
+      <view class="countdown-pill">
+        <text wx:if="{{!revealed}}">平安夜 20:00 拆开 · 还有 </text>
+        <text wx:else>已到拆封时间</text>
+        <text class="count-num" wx:if="{{!revealed}}">{{countdownDays}}</text>
+        <text wx:if="{{!revealed}}"> 天</text>
+      </view>
+      <view class="write-self" bindtap="onGoBless">+ 写给自己</view>
     </view>
 
-    <view class="scene" style="background:{{sceneBg}}">
-      <view class="star star-a">✦</view>
-      <view class="star star-b">✧</view>
-      <view class="star star-c">✦</view>
-      <view class="star star-d">✦</view>
+    <!-- 未种树 -->
+    <view wx:if="{{stage === 'loading' || stage === 'landing'}}" class="landing">
+      <view class="landing-tag">🎄 平安夜限定</view>
+      <view class="landing-title">种一棵你的圣诞树</view>
+      <view class="countdown-pill">距平安夜 20:00 拆信还剩 {{countdownDays}} 天</view>
 
-      <view class="tree-wrap">
-        <view class="tree-topper">{{topperEmoji}}</view>
-        <view class="tree-layer layer1" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="tree-layer layer2" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="tree-layer layer3" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="tree-layer layer4" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-        <view class="tree-trunk"></view>
-        <block wx:if="{{treeOrnaments.length}}">
-          <view class="bless-ornament" wx:for="{{treeOrnaments}}" wx:key="id" style="left:{{item.x}}%;top:{{item.y}}%;z-index:{{item.z}}">
-            <view class="bless-icon">{{item.gift}}</view>
-            <view class="bless-name">{{item.fromName}}</view>
+      <view class="scene-box" style="background:{{sceneBg}}">
+        <view class="stars" wx:if="{{sceneProps==='stars'||sceneProps==='aurora'}}">
+          <view class="st st1">✦</view><view class="st st2">✧</view><view class="st st3">✦</view>
+        </view>
+        <view class="moon" wx:if="{{sceneMoon}}"></view>
+        <view class="tree-box">
+          <image class="tree-art" src="{{treeArt}}" mode="aspectFit"></image>
+          <view class="t-topper">{{topperEmoji}}</view>
+        </view>
+        <view class="ground"></view>
+      </view>
+
+      <view class="steps">
+        <view class="step"><text class="step-no">1</text>种一棵树</view>
+        <view class="step"><text class="step-no">2</text>朋友来挂祝福</view>
+        <view class="step"><text class="step-no">3</text>平安夜一起拆开</view>
+      </view>
+
+      <button class="big-btn" bindtap="onGoPlant">种一棵我的圣诞树</button>
+    </view>
+
+    <!-- 已有树 -->
+    <block wx:else>
+      <view class="scene-box big" style="background:{{sceneBg}}">
+        <view class="stars" wx:if="{{sceneProps==='stars'||sceneProps==='aurora'}}">
+          <view class="st st1">✦</view><view class="st st2">✧</view><view class="st st3">✦</view>
+          <view class="st st4">✧</view><view class="st st5">✦</view>
+        </view>
+        <view class="moon" wx:if="{{sceneMoon}}"></view>
+        <view class="beam"></view>
+
+        <view class="tree-box main">
+          <image class="tree-art" src="{{treeArt}}" mode="aspectFit"></image>
+          <view class="t-topper">{{topperEmoji}}</view>
+
+          <!-- 树上的祝福挂件 -->
+          <view class="bless-ornament" wx:for="{{treeOrnaments}}" wx:key="index"
+                bindtap="onTapTreeBlessing" data-index="{{item.index}}"
+                style="left:{{item.x}}%;top:{{item.y}}%;z-index:{{item.z}}">
+            <view class="bo-icon">{{item.giftEmoji}}</view>
+            <view class="bo-name">{{item.fromName}}</view>
           </view>
-        </block>
-        <block wx:else>
-          <view class="ornament" wx:for="{{ornaments}}" wx:key="y" style="left:{{item.x}}%;top:{{item.y}}%">{{item.emoji}}</view>
-        </block>
-        <view wx:if="{{treeOrnamentOverflow}}" class="bless-more">还有 {{treeOrnamentOverflow}} 份祝福</view>
+        </view>
+
+        <view class="tree-sign">
+          <view class="ts-name">{{tree.ownerName}}的树</view>
+          <view class="ts-count" bindtap="onOpenReceived">收到 {{receivedList.length}} 个 ›</view>
+        </view>
+        <view class="ground"></view>
       </view>
 
-      <view class="tree-sign">{{tree.ownerName}}的树 · 收到 {{tree.blessingCount}} 个</view>
-      <view class="snow-ground"></view>
-    </view>
-
-    <view class="tree-meta">
-      <view class="meta-left">
-        <view class="meta-title">朋友挂上的祝福图标会出现在树上</view>
-        <view class="meta-sub">树号 {{tree.treeCode}} · 已收到 {{tree.blessingCount}} 份祝福</view>
+      <!-- 空状态引导卡 -->
+      <view wx:if="{{receivedList.length === 0 && showGuide}}" class="guide-card">
+        <view class="guide-emoji">💌</view>
+        <view class="guide-title">还没有人挂，把树发给朋友吧</view>
+        <view class="guide-sub">第一个挂的人会出现在最显眼的位置</view>
+        <view class="guide-close" bindtap="onCloseGuide">×</view>
       </view>
-      <view class="meta-right" bindtap="onViewBlessings">查看祝福 ›</view>
+
+      <view class="tree-meta">
+        <view class="meta-left">
+          <view class="meta-title">树号 {{tree.treeCode}}</view>
+          <view class="meta-sub">平安夜 20:00 一起拆开 · 已收到 {{receivedList.length}} 份祝福</view>
+        </view>
+        <view class="meta-right" bindtap="onOpenReceived">查看祝福 ›</view>
+      </view>
+
+      <view class="steps small">
+        <view class="step"><text class="step-no done">✓</text>种一棵树</view>
+        <view class="step"><text class="step-no">2</text>朋友来挂祝福</view>
+        <view class="step"><text class="step-no">3</text>平安夜一起拆开</view>
+      </view>
+
+      <view class="bottom-actions">
+        <button class="btn ghost" bindtap="onGoBless">给朋友送祝福</button>
+        <button class="btn primary" open-type="share">邀请朋友来挂祝福</button>
+      </view>
+
+      <view class="owner-tools" wx:if="{{isOwner}}">
+        <view class="otool" bindtap="onOpenDecorate">🎨 换棵树</view>
+        <view class="otool" bindtap="onOpenSign">✏️ 改昵称</view>
+        <view class="otool" bindtap="onSavePoster">🖼️ 生成海报</view>
+      </view>
+    </block>
+
+    <!-- ======== 布置面板 ======== -->
+    <view wx:if="{{panel.decorate}}" class="mask" bindtap="onClosePanel" data-panel="decorate">
+      <view class="sheet" catchtap="noop">
+        <view class="sheet-head">
+          <text class="sheet-title">布置我的树</text>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="decorate">×</text>
+        </view>
+
+        <view class="preview" style="background:{{sceneBg}}">
+          <view class="preview-tree">
+            <view class="pv-layer a" style="background:linear-gradient(180deg,{{c1}},{{c2}})"></view>
+            <view class="pv-layer b" style="background:linear-gradient(180deg,{{c1}},{{c2}})"></view>
+            <view class="pv-layer c" style="background:linear-gradient(180deg,{{c1}},{{c3}})"></view>
+            <view class="pv-trunk" style="background:{{trunkColor}}"></view>
+            <view class="pv-topper">{{topperEmoji}}</view>
+          </view>
+        </view>
+
+        <view class="tabs">
+          <view class="tab {{decorateTab==='tree'?'active':''}}" bindtap="onDecorateTab" data-tab="tree">树 {{treeThemes.length}}</view>
+          <view class="tab {{decorateTab==='scene'?'active':''}}" bindtap="onDecorateTab" data-tab="scene">场景 {{scenes.length}}</view>
+          <view class="tab {{decorateTab==='topper'?'active':''}}" bindtap="onDecorateTab" data-tab="topper">树顶 {{toppers.length}}</view>
+        </view>
+
+        <scroll-view scroll-y class="option-grid">
+          <block wx:if="{{decorateTab==='tree'}}">
+            <view class="option {{selTheme===item.key?'selected':''}}" wx:for="{{treeThemes}}" wx:key="key" bindtap="onSelectTheme" data-key="{{item.key}}">
+              <view class="swatch tree-swatch" style="background:linear-gradient(180deg,{{item.c1}},{{item.c3}})"></view>
+              <text class="option-label">{{item.label}}</text>
+            </view>
+          </block>
+          <block wx:elif="{{decorateTab==='scene'}}">
+            <view class="option {{selScene===item.key?'selected':''}}" wx:for="{{scenes}}" wx:key="key" bindtap="onSelectScene" data-key="{{item.key}}">
+              <view class="swatch" style="background:{{item.bg}}"></view>
+              <text class="option-label">{{item.label}}</text>
+            </view>
+          </block>
+          <block wx:else>
+            <view class="option {{selTopper===item.key?'selected':''}}" wx:for="{{toppers}}" wx:key="key" bindtap="onSelectTopper" data-key="{{item.key}}">
+              <view class="swatch emoji">{{item.emoji}}</view>
+              <text class="option-label">{{item.label}}</text>
+            </view>
+          </block>
+        </scroll-view>
+
+        <view class="sheet-actions">
+          <button class="btn ghost" bindtap="onRandomStyle">随机搭配</button>
+          <button wx:if="{{isOwner}}" class="btn primary" bindtap="onSaveStyle">保存样式</button>
+          <button wx:else class="btn primary" bindtap="onConfirmDecorate">就种这棵</button>
+        </view>
+      </view>
     </view>
 
-    <view class="steps small">
-      <view class="step"><text class="step-no">✓</text>种一棵树</view>
-      <view class="step"><text class="step-no">2</text>朋友来挂祝福</view>
-      <view class="step"><text class="step-no">3</text>平安夜一起拆开</view>
+    <!-- ======== 昵称面板 ======== -->
+    <view wx:if="{{panel.name}}" class="mask" bindtap="onClosePanel" data-panel="name">
+      <view class="sheet name-sheet" catchtap="noop">
+        <view class="sheet-head">
+          <text class="sheet-title">让朋友认出你</text>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="name">×</text>
+        </view>
+        <view class="sheet-desc">种下之前设个昵称，朋友才认得出是你的树</view>
+        <view class="avatar-picker" bindtap="onChooseOwnerAvatar">
+          <image wx:if="{{ownerAvatar}}" class="avatar-img" src="{{ownerAvatar}}" mode="aspectFill"></image>
+          <text wx:else class="avatar-plus">+</text>
+        </view>
+        <view class="avatar-tip">选个头像（可以不选）</view>
+        <input class="input" value="{{ownerName}}" bindinput="onOwnerNameInput" maxlength="16" placeholder="朋友平时怎么叫你？" placeholder-class="ph" />
+        <button class="btn primary full" bindtap="onConfirmName">就这样，继续</button>
+      </view>
     </view>
 
-    <view class="bottom-actions">
-      <button wx:if="{{!isOwner}}" class="btn ghost" bindtap="onBless">给朋友送祝福</button>
-      <button class="btn primary" open-type="share">邀请朋友来挂祝福</button>
-      <button wx:if="{{isOwner}}" class="btn ghost small-btn" bindtap="onGoPlant">换棵树</button>
+    <!-- ======== 挂祝福面板 ======== -->
+    <view wx:if="{{panel.bless}}" class="mask" bindtap="onClosePanel" data-panel="bless">
+      <view class="sheet bless-sheet" catchtap="noop">
+        <view class="sheet-head">
+          <text class="sheet-title">给{{tree.ownerName}}挂个祝福</text>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="bless">×</text>
+        </view>
+
+        <view class="cat-row">
+          <view class="cat {{blessCat===item.key?'active':''}}" wx:for="{{ornamentCats}}" wx:key="key" bindtap="onBlessCatTap" data-cat="{{item.key}}">{{item.label}}</view>
+        </view>
+
+        <scroll-view scroll-y class="ornament-grid">
+          <view class="orn {{blessGift===item.key?'active':''}}" wx:for="{{visibleOrnaments}}" wx:key="key"
+                bindtap="onBlessGiftTap" data-key="{{item.key}}">
+            <view class="orn-emoji">{{item.emoji}}</view>
+            <view class="orn-label">{{item.label}}</view>
+            <view class="orn-check" wx:if="{{blessGift===item.key}}">✓</view>
+          </view>
+        </scroll-view>
+
+        <view class="smart-q">
+          <view class="sq-text">{{smartQuestion}}</view>
+          <view class="sq-change" bindtap="onChangeQuestion">换个问题</view>
+        </view>
+
+        <view class="textarea-box">
+          <textarea class="textarea" value="{{blessContent}}" bindinput="onBlessContentInput" maxlength="1000"
+                    placeholder="想对 TA 说点什么" placeholder-class="ph"></textarea>
+          <view class="ta-bottom">
+            <view class="random-btn" bindtap="onRandomBlessing">🔄 随机一句</view>
+            <view class="ta-count">{{blessCount}}/1000</view>
+          </view>
+        </view>
+
+        <view class="bless-foot">
+          <view class="private-check" bindtap="onTogglePrivate">
+            <view class="pc-box {{blessPrivate?'checked':''}}">{{blessPrivate?'✓':''}}</view>
+            <text class="pc-text">仅给{{tree.ownerName}}看</text>
+          </view>
+          <view class="sign-wrap">
+            <input class="sign-input" value="{{blessSign}}" bindinput="onBlessSignInput" maxlength="16" placeholder="署名" placeholder-class="ph" />
+            <text class="sign-arrow">›</text>
+          </view>
+        </view>
+
+        <button class="btn primary full" bindtap="onSubmitBless">挂上去</button>
+      </view>
     </view>
+
+    <!-- ======== 收到的祝福面板 ======== -->
+    <view wx:if="{{panel.received}}" class="mask" bindtap="onClosePanel" data-panel="received">
+      <view class="sheet received-sheet" catchtap="noop">
+        <view class="sheet-head">
+          <view class="sheet-title-wrap">
+            <text class="sheet-title">收到的祝福</text>
+          </view>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="received">×</text>
+        </view>
+
+        <view class="collapse-row" bindtap="onToggleCollapse">
+          <text class="collapse-text">已收起（{{receivedList.length}}）</text>
+          <text class="collapse-arrow">{{receivedCollapsed ? '›' : '⌄'}}</text>
+        </view>
+
+        <view wx:if="{{!receivedCollapsed}}" class="received-list">
+          <view class="r-item" wx:for="{{receivedList}}" wx:key="id" bindtap="onTapTreeBlessing" data-index="{{index}}">
+            <view class="r-emoji">{{item.giftEmoji}}</view>
+            <view class="r-body">
+              <view class="r-name">{{item.fromName}}</view>
+              <view class="r-text">{{item.content || '平安夜 20:00 拆开就能看'}}</view>
+              <view class="r-meta">{{item.timeText}}</view>
+            </view>
+          </view>
+          <view wx:if="{{receivedList.length===0}}" class="empty-bless">还没有祝福，快发给朋友吧</view>
+        </view>
+
+        <view class="notify-row" bindtap="onToggleNotify">
+          <text class="notify-icon">🔔</text>
+          <text class="notify-text">之后有人挂还提醒我</text>
+          <view class="notify-switch {{notifyEnabled?'on':''}}"><view class="ns-dot"></view></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ======== 已送达的祝福 ======== -->
+    <view wx:if="{{panel.sent}}" class="mask" bindtap="onClosePanel" data-panel="sent">
+      <view class="sheet sent-sheet" catchtap="noop">
+        <view class="sheet-head">
+          <text class="sheet-title">已送达的祝福（{{sentBlessings.length}}）</text>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="sent">×</text>
+        </view>
+        <view class="sheet-desc">点开祝福，回到你送过祝福的那棵树</view>
+        <scroll-view scroll-y class="bless-list">
+          <view class="sent-item" wx:for="{{sentBlessings}}" wx:key="treeCode" bindtap="onOpenSentTree" data-code="{{item.treeCode}}">
+            <view class="sent-gift">{{item.giftEmoji}}</view>
+            <view class="sent-body">
+              <view class="sent-title">{{item.ownerName}}的圣诞树</view>
+              <view class="sent-content">{{item.content}}</view>
+              <view class="sent-meta">树号 {{item.treeCode}} · {{item.timeText}}</view>
+            </view>
+            <view class="sent-arrow">›</view>
+          </view>
+          <view wx:if="{{sentBlessings.length===0}}" class="empty-bless">还没有送祝福，去朋友的树上挂一个吧</view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- ======== 树上祝福详情 ======== -->
+    <view wx:if="{{panel.detail && activeBlessing}}" class="mask" bindtap="onClosePanel" data-panel="detail">
+      <view class="sheet detail-sheet" catchtap="noop">
+        <view class="sheet-handle"></view>
+        <view class="detail-head">
+          <view class="detail-icon">{{activeBlessing.giftEmoji}}</view>
+          <view class="detail-title">{{activeBlessing.titleName}}</view>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="detail">×</text>
+        </view>
+
+        <view wx:if="{{!activeBlessing.revealed}}" class="lock-card">
+          <view class="lock-icon">🔒</view>
+          <view class="lock-bar"></view>
+          <view class="lock-bar short"></view>
+          <view class="lock-tip">平安夜 20:00 拆开后就能看</view>
+        </view>
+        <view wx:else class="reveal-card">
+          <view class="reveal-gift">{{activeBlessing.giftEmoji}}</view>
+          <view class="reveal-text">{{activeBlessing.content}}</view>
+          <view class="reveal-from">— {{activeBlessing.fromName}}</view>
+        </view>
+
+        <button class="detail-cta" bindtap="onGoBlessSender">去给{{activeBlessing.fromName}}挂一个</button>
+
+        <view class="detail-nav">
+          <view class="nav-item {{activeIndex<=0?'disabled':''}}" bindtap="onPrevBlessing">‹ 上一封</view>
+          <view class="nav-item {{activeIndex>=blessings.length-1?'disabled':''}}" bindtap="onNextBlessing">下一封 ›</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ======== 改昵称面板 ======== -->
+    <view wx:if="{{panel.sign}}" class="mask" bindtap="onClosePanel" data-panel="sign">
+      <view class="sheet name-sheet" catchtap="noop">
+        <view class="sheet-head">
+          <text class="sheet-title">改个昵称</text>
+          <text class="sheet-close" bindtap="onClosePanel" data-panel="sign">×</text>
+        </view>
+        <view class="sheet-desc">朋友在你的树上看到的名字</view>
+        <input class="input" value="{{signDraft}}" bindinput="onSignInput" maxlength="16" placeholder="你的昵称" placeholder-class="ph" />
+        <button class="btn primary full" bindtap="onSaveSign">保存</button>
+      </view>
+    </view>
+
+    <canvas type="2d" id="poster" class="poster-canvas"></canvas>
   </block>
-
-  <!-- 布置面板 -->
-  <view wx:if="{{panel.decorate}}" class="mask" bindtap="onClosePanel" data-panel="decorate">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-head">
-        <text class="sheet-title">布置我的树</text>
-        <text class="sheet-close" bindtap="onClosePanel" data-panel="decorate">×</text>
-      </view>
-
-      <view class="preview" style="background:{{sceneBg}}">
-        <view class="preview-tree">
-          <view class="preview-topper">{{topperEmoji}}</view>
-          <view class="preview-layer a" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-          <view class="preview-layer b" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-          <view class="preview-layer c" style="background:linear-gradient(180deg,{{treeC1}},{{treeC2}})"></view>
-          <view class="preview-trunk"></view>
-        </view>
-      </view>
-
-      <view class="tabs">
-        <view class="tab {{decorateTab==='tree'?'active':''}}" bindtap="onDecorateTab" data-tab="tree">树 {{treeStyles.length}}</view>
-        <view class="tab {{decorateTab==='scene'?'active':''}}" bindtap="onDecorateTab" data-tab="scene">场景 {{sceneStyles.length}}</view>
-        <view class="tab {{decorateTab==='topper'?'active':''}}" bindtap="onDecorateTab" data-tab="topper">树顶 {{toppers.length}}</view>
-      </view>
-
-      <scroll-view scroll-y class="option-grid">
-        <block wx:if="{{decorateTab==='tree'}}">
-          <view class="option {{selTree===item.key?'selected':''}}" wx:for="{{treeStyles}}" wx:key="key" bindtap="onSelectTree" data-key="{{item.key}}">
-            <view class="swatch" style="background:linear-gradient(180deg,{{item.c1}},{{item.c2}})"></view>
-            <text class="option-label">{{item.label}}</text>
-          </view>
-        </block>
-        <block wx:elif="{{decorateTab==='scene'}}">
-          <view class="option {{selScene===item.key?'selected':''}}" wx:for="{{sceneStyles}}" wx:key="key" bindtap="onSelectScene" data-key="{{item.key}}">
-            <view class="swatch" style="background:{{item.bg}}"></view>
-            <text class="option-label">{{item.label}}</text>
-          </view>
-        </block>
-        <block wx:else>
-          <view class="option {{selTopper===item.key?'selected':''}}" wx:for="{{toppers}}" wx:key="key" bindtap="onSelectTopper" data-key="{{item.key}}">
-            <view class="swatch emoji">{{item.emoji}}</view>
-            <text class="option-label">{{item.label}}</text>
-          </view>
-        </block>
-      </scroll-view>
-
-      <view class="sheet-actions">
-        <button class="btn ghost" bindtap="onRandomStyle">随机搭配</button>
-        <button wx:if="{{isOwner}}" class="btn primary" bindtap="onSaveStyle">保存样式</button>
-        <button wx:else class="btn primary" bindtap="onConfirmDecorate">就种这棵</button>
-      </view>
-    </view>
-  </view>
-
-  <!-- 昵称面板 -->
-  <view wx:if="{{panel.name}}" class="mask" bindtap="onClosePanel" data-panel="name">
-    <view class="sheet name-sheet" catchtap="noop">
-      <view class="sheet-head">
-        <text class="sheet-title">让朋友认出你</text>
-        <text class="sheet-close" bindtap="onClosePanel" data-panel="name">×</text>
-      </view>
-      <view class="sheet-desc">种下之前设个昵称，朋友才认得出是你的树</view>
-      <view class="avatar-picker" bindtap="onChooseOwnerAvatar">
-        <image wx:if="{{ownerAvatar}}" class="avatar-img" src="{{ownerAvatar}}" mode="aspectFill"></image>
-        <text wx:else class="avatar-plus">+</text>
-      </view>
-      <view class="avatar-tip">选个头像（可以不选）</view>
-      <input class="input" value="{{ownerName}}" bindinput="onOwnerNameInput" maxlength="16" placeholder="朋友平时怎么叫你？" placeholder-class="ph" />
-      <button class="btn primary full" bindtap="onConfirmName">就这样，继续</button>
-    </view>
-  </view>
-
-  <!-- 分享面板 -->
-  <view wx:if="{{panel.share}}" class="mask" bindtap="onClosePanel" data-panel="share">
-    <view class="sheet share-sheet" catchtap="noop">
-      <view class="sheet-head">
-        <text class="sheet-title">邀请朋友来挂祝福</text>
-        <text class="sheet-close" bindtap="onClosePanel" data-panel="share">×</text>
-      </view>
-
-      <view class="success-card">
-        <view class="success-emoji">🎄</view>
-        <view class="success-title">种好啦！</view>
-        <view class="success-desc">把树发给朋友，请大家来挂祝福\n平安夜 20:00 一起拆开</view>
-      </view>
-
-      <button class="row-btn primary" open-type="share">
-        <view class="row-icon">💬</view>
-        <view class="row-text"><view class="row-title">发给好友</view><view class="row-sub">卡片直接发到聊天里，点开就能挂</view></view>
-        <view class="row-arrow">›</view>
-      </button>
-      <view class="row-btn" bindtap="onSavePoster">
-        <view class="row-icon">🖼️</view>
-        <view class="row-text"><view class="row-title">保存图片</view><view class="row-sub">存相册或发给朋友</view></view>
-        <view class="row-arrow">›</view>
-      </view>
-
-      <view class="quick-grid">
-        <button class="quick" open-type="share"><view class="quick-icon">👥</view><text>发到微信群</text></button>
-        <view class="quick" bindtap="onCopyCode"><view class="quick-icon">#</view><text>复制树号</text></view>
-        <view class="quick" bindtap="onSavePoster"><view class="quick-icon">📱</view><text>保存海报</text></view>
-        <button class="quick" open-type="share"><view class="quick-icon">✨</view><text>微信状态</text></button>
-      </view>
-      <view class="code-line">树号：{{tree.treeCode}}</view>
-    </view>
-  </view>
-
-  <!-- 祝福面板 -->
-  <view wx:if="{{panel.bless}}" class="mask" bindtap="onClosePanel" data-panel="bless">
-    <view class="sheet bless-sheet" catchtap="noop">
-      <view class="sheet-head">
-        <text class="sheet-title">给 {{tree.ownerName}} 挂祝福</text>
-        <text class="sheet-close" bindtap="onClosePanel" data-panel="bless">×</text>
-      </view>
-      <view class="sheet-desc">写点什么，平安夜 20:00 一起拆开</view>
-      <input class="input" value="{{blessName}}" bindinput="onBlessNameInput" maxlength="16" placeholder="朋友平时怎么叫你？" placeholder-class="ph" />
-      <textarea class="textarea" value="{{blessContent}}" bindinput="onBlessContentInput" maxlength="100" placeholder="写下你的祝福…" placeholder-class="ph"></textarea>
-      <view class="gift-row">
-        <view class="gift {{blessGift===item?'active':''}}" wx:for="{{gifts}}" wx:key="*this" bindtap="onSelectGift" data-gift="{{item}}">{{item}}</view>
-      </view>
-      <button class="btn primary full" bindtap="onSubmitBless">挂上祝福</button>
-    </view>
-  </view>
-
-  <!-- 祝福列表 -->
-  <view wx:if="{{panel.list}}" class="mask" bindtap="onClosePanel" data-panel="list">
-    <view class="sheet list-sheet" catchtap="noop">
-      <view class="sheet-head">
-        <text class="sheet-title">收到的祝福（{{blessings.length}}）</text>
-        <text class="sheet-close" bindtap="onClosePanel" data-panel="list">×</text>
-      </view>
-      <scroll-view scroll-y class="bless-list">
-        <view class="bless-item" wx:for="{{blessings}}" wx:key="id">
-          <view class="bless-gift">{{item.gift}}</view>
-          <view class="bless-body">
-            <view class="bless-name">{{item.fromName}}</view>
-            <view class="bless-text">{{item.content}}</view>
-          </view>
-        </view>
-        <view wx:if="{{blessings.length===0}}" class="empty-bless">还没有祝福，快发给朋友吧</view>
-      </scroll-view>
-    </view>
-  </view>
-
-  <canvas type="2d" id="poster" class="poster-canvas"></canvas>
 </view>
