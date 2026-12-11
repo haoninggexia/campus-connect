@@ -30,6 +30,7 @@
       <view class="full-actions">
         <button class="fbtn ghost" bindtap="onGoBless">给朋友送祝福</button>
         <button class="fbtn primary" open-type="share">邀请朋友来挂祝福</button>
+        <button class="fbtn moments" bindtap="onShareToMoments">生成海报 · 发朋友圈</button>
       </view>
     </view>
 
@@ -87,6 +88,11 @@
       </view>
 
       <button class="big-btn" bindtap="onGoPlant">种一棵我的圣诞树</button>
+      <view class="moments-entry" bindtap="onShareToMoments">
+        <text class="me-icon">🌅</text>
+        <text class="me-text">生成带码海报 · 发朋友圈一起种树</text>
+        <text class="me-arrow">›</text>
+      </view>
     </view>
 
     <!-- 已有树 -->
@@ -142,8 +148,13 @@
       </view>
 
       <view class="bottom-actions">
-        <button class="btn ghost" bindtap="onGoBless">给朋友送祝福</button>
+        <button class="btn ghost" bindtap="onGoBless">{{isOwner ? '写给自己' : '给' + (tree.ownerName || 'TA') + '挂祝福'}}</button>
         <button class="btn primary" open-type="share">邀请朋友来挂祝福</button>
+      </view>
+      <view class="moments-entry" bindtap="onShareToMoments">
+        <text class="me-icon">🌅</text>
+        <text class="me-text">生成带码海报 · 发朋友圈让朋友挂祝福</text>
+        <text class="me-arrow">›</text>
       </view>
 
       <view class="owner-tools" wx:if="{{isOwner}}">
@@ -318,7 +329,7 @@
         </view>
         <view class="sheet-desc">点开祝福，回到你送过祝福的那棵树</view>
         <scroll-view scroll-y class="bless-list">
-          <view class="sent-item" wx:for="{{sentBlessings}}" wx:key="treeCode" bindtap="onOpenSentTree" data-code="{{item.treeCode}}">
+          <view class="sent-item" wx:for="{{sentBlessings}}" wx:key="id" bindtap="onOpenSentTree" data-code="{{item.treeCode}}">
             <view class="sent-gift">{{item.giftEmoji}}</view>
             <view class="sent-body">
               <view class="sent-title">{{item.ownerName}}的圣诞树</view>
@@ -376,6 +387,24 @@
       </view>
     </view>
 
-    <canvas type="2d" id="poster" class="poster-canvas"></canvas>
   </block>
+
+  <!-- ======== 朋友圈海报预览（带小程序码） ======== -->
+  <view wx:if="{{showPosterPreview}}" class="poster-mask" catchtap="noop">
+    <view class="poster-preview" catchtap="noop">
+      <view class="pp-head">
+        <text class="pp-title">海报已生成 · 带小程序码</text>
+        <text class="pp-close" bindtap="onClosePosterPreview">×</text>
+      </view>
+      <scroll-view class="pp-body" scroll-y>
+        <image class="pp-image" src="{{posterPath}}" mode="widthFix" show-menu-by-longpress="true"></image>
+      </scroll-view>
+      <view class="pp-tip">朋友长按海报上的小程序码，可直接进入你的圣诞树挂祝福</view>
+      <button class="pp-btn primary" bindtap="onSavePosterToAlbum">保存到相册 · 发朋友圈图片</button>
+      <button class="pp-btn ghost" bindtap="onShareToMomentsCard">改用小横条分享</button>
+    </view>
+  </view>
+
+  <!-- 画布放在最外层：全景页和主页都能生成海报 -->
+  <canvas type="2d" id="poster" class="poster-canvas"></canvas>
 </view>

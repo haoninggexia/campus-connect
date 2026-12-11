@@ -5,6 +5,45 @@ const app = getApp()
 const D = require('../../utils/xmas-data.js')
 
 const REVEAL_AT = new Date('2026-12-24T20:00:00+08:00').getTime()
+const TREE_CACHE_KEY = 'xmas_my_tree'
+
+function localUserId() {
+  try {
+    const user = (app.ensureLocalUser && app.ensureLocalUser()) || wx.getStorageSync('user_info') || {}
+    return user.userID || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+function readTreeCache() {
+  try {
+    const cache = wx.getStorageSync(TREE_CACHE_KEY)
+    if (!cache || !cache.treeCode) return null
+    if (cache.userID && cache.userID !== localUserId()) return null
+    return cache
+  } catch (e) {
+    return null
+  }
+}
+
+function writeTreeCache(tree) {
+  if (!tree || !tree.treeCode) return
+  try {
+    wx.setStorageSync(TREE_CACHE_KEY, {
+      userID: localUserId(),
+      treeCode: tree.treeCode,
+      tree,
+      savedAt: Date.now()
+    })
+  } catch (e) {
+    console.warn('[christmas] 缓存圣诞树失败:', e)
+  }
+}
+
+function clearTreeCache() {
+  try { wx.removeStorageSync(TREE_CACHE_KEY) } catch (e) {}
+}
 
 /**
  * 生成树上灯串的散落位置（四层树冠内，避开中心挂件区）。
@@ -41,6 +80,7 @@ Page({
     blessings: [],
     isOwner: false,
     loading: false,
+    loadError: false,
 
     countdownDays: '--',
     countdownText: '--',
@@ -113,22 +153,50 @@ Page({
     // 我的树全景
     showMyTreeFull: false,
 
-    posterPath: ''
+    // 朋友圈分享落地
+    isFromShare: false,
+    visitorWelcomed: false,
+
+    // 朋友圈海报（带小程序码）
+    posterPath: '',
+    posterLoading: false,
+    showPosterPreview: false
   },
 
   noop() {},
 
+  // 小程序码走 options.scene，分享卡片走 options.treeCode，统一解析成树号
+  _readTreeCode(options) {
+    let raw = (options && options.treeCode) || (options && options.scene) || ''
+    try { raw = decodeURIComponent(String(raw)) } catch (e) { raw = String(raw) }
+    if (raw.indexOf('=') >= 0) {
+      const m = raw.match(/(?:^|&)treeCode=([^&]+)/)
+      raw = m ? m[1] : raw
+    }
+    return String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '')
+  },
+
   onLoad(options) {
     this._applyLocalUser()
-    const treeCode = options && options.treeCode ? String(options.treeCode).toUpperCase() : ''
+    const treeCode = this._readTreeCode(options)
+    const fromShare = !!(options && (options.from === 'share' || options.scene))
+    this.setData({ isFromShare: fromShare })
     if (treeCode) this.loadTree(treeCode)
     else this.loadMyTree()
     this._startCountdown()
     this._updateSmartQuestion()
   },
 
-  onShow() {
+  onShow(options) {
     this._startCountdown()
+    // 扫码热启动时页面实例可能被复用，只触发 onShow；此时必须按新的 treeCode 换树
+    const raw = (options && options.treeCode) || (options && options.scene)
+    if (raw === undefined || raw === null || raw === '') return
+    const code = this._readTreeCode(options)
+    // 系统场景值是 1xxx 数字，不是树号
+    if (!code || (!options.treeCode && /^\d{1,4}$/.test(code))) return
+    if (this.data.tree && this.data.tree.treeCode === code) return
+    this.loadTree(code)
   },
 
   onHide() { this._clearCountdown() },
@@ -189,8 +257,8 @@ Page({
     this.setData({ smartQuestion: D.pickSmartQuestion(name) })
   },
 
-  async _call(action, extra, successTip, silentCodes) {
-    if (this.data.loading) return null
+  async _call(action, extra, successTip, silentCodes, returnRaw) {
+    this._pendingCalls = (this._pendingCalls || 0) + 1
     this.setData({ loading: true })
     wx.showLoading({ title: '处理中...', mask: true })
     try {
@@ -199,21 +267,24 @@ Page({
         data: Object.assign({ action }, extra || {})
       })
       const result = (res && res.result) || {}
-      wx.hideLoading()
-      this.setData({ loading: false })
       if (result.code !== 0) {
         const silent = Array.isArray(silentCodes) && silentCodes.includes(result.code)
         if (!silent) wx.showToast({ title: result.msg || '操作失败', icon: 'none', duration: 2200 })
-        return silent ? result : null
+        if (returnRaw || silent) return result
+        return null
       }
       if (successTip) wx.showToast({ title: successTip, icon: 'success' })
       return result
     } catch (e) {
-      wx.hideLoading()
-      this.setData({ loading: false })
       console.error('[christmas] 云函数调用失败:', e)
       wx.showToast({ title: '网络异常，请稍后再试', icon: 'none' })
-      return null
+      return returnRaw ? { code: -1, msg: '网络异常，请稍后再试' } : null
+    } finally {
+      this._pendingCalls = Math.max(0, (this._pendingCalls || 1) - 1)
+      if (!this._pendingCalls) {
+        wx.hideLoading()
+        this.setData({ loading: false })
+      }
     }
   },
 
@@ -254,27 +325,63 @@ Page({
     this._syncTheme({ treeTheme: patch.selTheme, scene: patch.selScene, topper: patch.selTopper })
     this._updateSmartQuestion()
     this._rebuildReceived()
+    if (isOwner) writeTreeCache(Object.assign({}, tree, { isOwner: true }))
+    else this._maybeWelcomeVisitor()
   },
 
   /* ---------------- 数据加载 ---------------- */
 
   async loadMyTree() {
-    const result = await this._call('myTree', {}, '', [404])
-    if (!result || result.code === 404) {
-      this.setData({ stage: 'landing' })
+    const result = await this._call('myTree', {}, '', [404, -1, 401], true)
+    if (result && result.code === 0 && result.data) {
+      this.setData({ loadError: false })
+      this._applyTreeData(result.data, true)
       return
     }
-    this._applyTreeData(result.data, true)
+
+    // 云端“没有树”不一定是事实：旧版云函数只认 _openid，抖动也可能返回失败。
+    // 用本地缓存的树号再查一次，命中后仍视为同一用户的一棵树。
+    const cache = readTreeCache()
+    if (cache && cache.treeCode) {
+      const byCode = await this._call('get', { treeCode: cache.treeCode }, '', [404, -1, 401], true)
+      if (byCode && byCode.code === 0 && byCode.data) {
+        this.setData({ loadError: false })
+        this._applyTreeData(Object.assign({}, byCode.data, { isOwner: true }), true)
+        return
+      }
+      if (byCode && byCode.code === 404) {
+        clearTreeCache()
+      } else if (cache.tree) {
+        // 云端暂时不可用，展示上次成功保存的树和祝福，不引导重新种树
+        this.setData({ loadError: true })
+        this._applyTreeData(cache.tree, true)
+        wx.showToast({ title: '暂时离线，显示已保存的树', icon: 'none' })
+        return
+      }
+    }
+
+    if (result && result.code === 404) {
+      this.setData({ stage: 'landing', loadError: false })
+      return
+    }
+    this.setData({ stage: 'loading', loadError: true })
+    wx.showToast({ title: '暂时无法连接云端，已保留你的树', icon: 'none' })
   },
 
   async loadTree(treeCode) {
-    const result = await this._call('get', { treeCode }, '', [404])
-    if (!result || result.code === 404) {
-      wx.showToast({ title: '没找到这棵树', icon: 'none' })
-      this.setData({ stage: 'landing' })
+    const result = await this._call('get', { treeCode }, '', [404, -1, 401], true)
+    if (result && result.code === 0 && result.data) {
+      this.setData({ loadError: false })
+      this._applyTreeData(result.data, !!result.data.isOwner)
       return
     }
-    this._applyTreeData(result.data, !!result.data.isOwner)
+    // 挂完祝福后刷新失败时保留当前页面，避免误判成“树丢了”
+    if (this.data.tree && this.data.tree.treeCode === treeCode) {
+      wx.showToast({ title: '祝福已保存，暂无法刷新', icon: 'none' })
+      return
+    }
+    wx.showToast({ title: '没找到这棵树', icon: 'none' })
+    this.setData({ stage: 'landing' })
   },
 
   _rebuildReceived() {
@@ -393,6 +500,12 @@ Page({
   /* ---------------- 种树 ---------------- */
 
   onGoPlant() {
+    // 已缓存过自己的树时不再走“种一棵”流程，防止误建第二棵
+    const cache = readTreeCache()
+    if (cache && cache.treeCode && !this.data.tree) {
+      this.loadMyTree()
+      return
+    }
     this._openPanel('decorate')
   },
 
@@ -412,21 +525,29 @@ Page({
   },
 
   async onConfirmName() {
+    if (this._creating) return
     const name = String(this.data.ownerName || '').trim()
     if (!name) {
       wx.showToast({ title: '填个昵称吧，朋友才认得出', icon: 'none' })
       return
     }
-    const result = await this._call('create', {
-      ownerName: name,
-      ownerAvatar: this.data.ownerAvatar,
-      treeTheme: this.data.selTheme,
-      scene: this.data.selScene,
-      topper: this.data.selTopper
-    }, '种好啦')
+    this._creating = true
+    let result
+    try {
+      result = await this._call('create', {
+        ownerName: name,
+        ownerAvatar: this.data.ownerAvatar,
+        treeTheme: this.data.selTheme,
+        scene: this.data.selScene,
+        topper: this.data.selTopper
+      })
+    } finally {
+      this._creating = false
+    }
     if (!result) return
     this._applyTreeData(result.data, true)
     this._closePanel('name')
+    wx.showToast({ title: result.reused ? '已找回你的树' : '种好啦', icon: 'success' })
   },
 
   /* ---------------- 挂祝福 ---------------- */
@@ -475,6 +596,7 @@ Page({
   },
 
   async onSubmitBless() {
+    if (this._blessing) return
     const content = String(this.data.blessContent || '').trim()
     if (!content) {
       wx.showToast({ title: '写句祝福再挂上去吧', icon: 'none' })
@@ -483,14 +605,20 @@ Page({
     const tree = this.data.tree
     if (!tree) return
     const isSelf = this.data.isOwner
-    const result = await this._call('addBlessing', {
-      treeCode: tree.treeCode,
-      fromName: String(this.data.blessSign || '').trim() || (isSelf ? (this.data.ownerName || '我') : '匿名朋友'),
-      fromAvatar: this.data.ownerAvatar,
-      content,
-      gift: this.data.blessGift,
-      privateOnly: this.data.blessPrivate
-    }, '挂上去啦')
+    this._blessing = true
+    let result
+    try {
+      result = await this._call('addBlessing', {
+        treeCode: tree.treeCode,
+        fromName: String(this.data.blessSign || '').trim() || (isSelf ? (this.data.ownerName || '我') : '匿名朋友'),
+        fromAvatar: this.data.ownerAvatar,
+        content,
+        gift: this.data.blessGift,
+        privateOnly: this.data.blessPrivate
+      }, '挂上去啦')
+    } finally {
+      this._blessing = false
+    }
     if (!result) return
     this._closePanel('bless')
     await this.loadTree(tree.treeCode)
@@ -585,6 +713,7 @@ Page({
     const list = Array.isArray(result.data) ? result.data : []
     this.setData({
       sentBlessings: list.map(item => Object.assign({}, item, {
+        id: item.id || item._id || item.treeCode,
         timeText: formatTime(item.createdAt),
         giftEmoji: (D.findOrnament(item.gift) || {}).emoji || '🎁'
       }))
@@ -602,11 +731,13 @@ Page({
   /* ---------------- 我的树 / 全景 ---------------- */
 
   onGoMyTree() {
-    if (!this.data.tree) {
-      this.setData({ stage: 'landing' })
+    // 只有树主人才能把当前树当作“我的树”打开全景；
+    // 访客（例如刚给朋友挂完祝福）必须重新进入自己的树，不能展示朋友的树。
+    if (this.data.isOwner && this.data.tree) {
+      this.setData({ showMyTreeFull: true })
       return
     }
-    this.setData({ showMyTreeFull: true })
+    wx.reLaunch({ url: '/pages/christmas/index' })
   },
 
   onCloseMyTree() {
@@ -640,19 +771,80 @@ Page({
 
   /* ---------------- 分享 ---------------- */
 
+  // 分享封面用包内插画树（稳定显示），不依赖本地临时海报路径
+  _shareCover() {
+    const key = (this.data.tree && this.data.tree.treeTheme) || this.data.selTheme || 'violet'
+    return '/image/xmas/tree_' + key + '.png'
+  },
+
+  // 小程序码的 scene：有树绑树号，没树用固定邀请码
+  _posterCodeScene() {
+    const code = (this.data.tree && this.data.tree.treeCode) || 'INVITE'
+    return String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32) || 'INVITE'
+  },
+
+  // 云函数生成小程序码 -> 云存储 fileID -> 临时 URL（按树号 + 小程序版本缓存）
+  async _loadPosterCodeUrl() {
+    const scene = this._posterCodeScene()
+    // 体验版/开发版必须显式指定 envVersion，否则官方接口生成的码读不到 scene
+    const envVersion = (app.globalData && app.globalData.envVersion) || 'release'
+    if (this._posterCodeCache && this._posterCodeCache.scene === scene &&
+        this._posterCodeCache.envVersion === envVersion) {
+      return this._posterCodeCache.url
+    }
+    const res = await wx.cloud.callFunction({
+      name: 'christmasTree',
+      data: { action: 'getPosterCode', treeCode: scene, envVersion }
+    })
+    const result = (res && res.result) || {}
+    if (result.code !== 0 || !result.fileID) {
+      throw new Error(result.msg || '小程序码生成失败')
+    }
+    const urlRes = await wx.cloud.getTempFileURL({ fileList: [result.fileID] })
+    const file = urlRes && urlRes.fileList && urlRes.fileList[0]
+    const url = file && file.tempFileURL
+    if (!url) throw new Error('小程序码地址获取失败')
+    this._posterCodeCache = { scene, envVersion, url }
+    return url
+  },
+
+  // 2d canvas 加载图片（包内图 / 云存储临时链接通用）
+  _loadCanvasImage(canvas, src) {
+    return new Promise((resolve, reject) => {
+      const img = canvas.createImage()
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('图片加载失败: ' + src))
+      img.src = src
+    })
+  },
+
+  _roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + w - r, y)
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+    ctx.lineTo(x + w, y + h - r)
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+    ctx.lineTo(x + r, y + h)
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+    ctx.lineTo(x, y + r)
+    ctx.quadraticCurveTo(x, y, x + r, y)
+    ctx.closePath()
+  },
+
   onShareAppMessage() {
     const tree = this.data.tree
     if (!tree) {
       return {
         title: '种一棵圣诞树，平安夜一起拆祝福 🎄',
         path: '/pages/christmas/index',
-        imageUrl: this.data.posterPath || ''
+        imageUrl: this._shareCover()
       }
     }
     return {
       title: `${tree.ownerName}的圣诞树，等你来挂个祝福 🎄`,
-      path: `/pages/christmas/index?treeCode=${tree.treeCode}`,
-      imageUrl: this.data.posterPath || ''
+      path: `/pages/christmas/index?treeCode=${tree.treeCode}&from=share`,
+      imageUrl: this._shareCover()
     }
   },
 
@@ -660,37 +852,97 @@ Page({
     const tree = this.data.tree
     return {
       title: tree ? `${tree.ownerName}的圣诞树等你来挂祝福 🎄` : '种一棵圣诞树，平安夜一起拆祝福',
-      query: tree ? `treeCode=${tree.treeCode}` : '',
-      imageUrl: this.data.posterPath || ''
+      query: tree ? `treeCode=${tree.treeCode}&from=share` : 'from=share',
+      imageUrl: this._shareCover()
     }
   },
 
+  // 生成海报后弹出预览，用户确认再存相册（不再静默保存）
   async onSavePoster() {
+    if (this.data.posterLoading) return false
+    this.setData({ posterLoading: true })
+    wx.showLoading({ title: '生成海报...', mask: true })
     try {
       await this._drawPoster()
+      wx.hideLoading()
+      this.setData({ posterLoading: false, showPosterPreview: true })
       return true
     } catch (e) {
+      wx.hideLoading()
       const msg = (e && (e.errMsg || e.message)) || ''
       console.error('[christmas] 海报生成失败:', e)
       let title = '海报生成失败'
       if ((e && e.errno === 112) || /privacy agreement/i.test(msg)) title = '相册权限未声明'
       else if (/auth deny|authorize/i.test(msg)) title = '请授权相册权限'
-      wx.showToast({ title, icon: 'none' })
+      else if (/小程序码|云函数/.test(msg)) title = '请先部署 christmasTree 云函数'
+      else if (/图片加载失败/.test(msg)) title = '海报素材加载失败'
+      wx.showToast({ title, icon: 'none', duration: 2500 })
+      this.setData({ posterLoading: false })
       return false
     }
   },
 
+  // 微信无「直接调起朋友圈面板」的 API：海报存相册由用户发图，小横条走右上角菜单
   async onShareToMoments() {
     if (typeof wx.showShareMenu === 'function') {
-      wx.showShareMenu({ withShareTicket: true, menus: ['shareAppMessage', 'shareTimeline'], fail: () => {} })
+      wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'], fail: () => {} })
     }
-    const saved = await this.onSavePoster()
-    if (!saved) return
+    const ok = await this.onSavePoster()
+    if (!ok) {
+      wx.showModal({
+        title: '暂无法生成海报',
+        content: '请先在开发者工具里右键 christmasTree 云函数 →「上传并部署：云端安装依赖」。小横条分享仍可用：点右上角「···」→「分享到朋友圈」。',
+        confirmText: '知道了',
+        showCancel: false
+      })
+    }
+  },
+
+  onClosePosterPreview() {
+    this.setData({ showPosterPreview: false })
+  },
+
+  onShareToMomentsCard() {
+    this.setData({ showPosterPreview: false })
     wx.showModal({
-      title: '海报已保存',
-      content: '海报已存入相册，点击右上角“···”选择“分享到朋友圈”即可发布。',
+      title: '发小横条到朋友圈',
+      content: '点右上角「···」→「分享到朋友圈」。朋友点开卡片就能直接进入你的圣诞树挂祝福。',
       confirmText: '知道了',
       showCancel: false
+    })
+  },
+
+  async onSavePosterToAlbum() {
+    const temp = this.data.posterPath
+    if (!temp) { wx.showToast({ title: '请先生成海报', icon: 'none' }); return }
+    try {
+      await this._ensureSavePermission()
+      await new Promise((resolveSave, rejectSave) => {
+        wx.saveImageToPhotosAlbum({ filePath: temp, success: resolveSave, fail: rejectSave })
+      })
+      wx.showToast({ title: '已保存到相册', icon: 'success' })
+    } catch (e) {
+      const msg = (e && (e.errMsg || e.message)) || ''
+      console.error('[christmas] 海报保存失败:', e)
+      wx.showToast({
+        title: /auth deny|authorize|权限/.test(msg) ? '请授权相册权限' : '保存失败',
+        icon: 'none'
+      })
+    }
+  },
+
+  // 访客从朋友圈点进来后的欢迎引导（只弹一次）
+  _maybeWelcomeVisitor() {
+    if (!this.data.isFromShare || this.data.visitorWelcomed) return
+    const tree = this.data.tree
+    if (!tree) return
+    this.setData({ visitorWelcomed: true })
+    wx.showModal({
+      title: `${tree.ownerName}邀请你挂祝福 🎄`,
+      content: '挑一个喜欢的挂件，写句话，挂到这棵树上。平安夜 20:00 一起拆开。',
+      confirmText: '去挂祝福',
+      cancelText: '稍后',
+      success: (r) => { if (r.confirm) this.onGoBless() }
     })
   },
 
@@ -731,86 +983,140 @@ Page({
     })
   },
 
+  // 朋友圈海报：插画树 + 文案 + 真正的小程序码（长按识别直达对应树）
   _drawPoster() {
     return new Promise((resolve, reject) => {
       wx.createSelectorQuery().in(this).select('#poster').fields({ node: true, size: true }).exec(async (res) => {
         try {
           if (!res || !res[0] || !res[0].node) throw new Error('canvas node missing')
           const canvas = res[0].node
-          const width = res[0].width
-          const height = res[0].height
+          const width = 750
+          const height = 1200
           const dpr = wx.getSystemInfoSync().pixelRatio || 2
           canvas.width = width * dpr
           canvas.height = height * dpr
           const ctx = canvas.getContext('2d')
           ctx.scale(dpr, dpr)
 
+          // 夜色渐变 + 星点 + 紫色光晕
           const bg = ctx.createLinearGradient(0, 0, 0, height)
           bg.addColorStop(0, '#3a2350')
-          bg.addColorStop(0.6, '#1c1233')
+          bg.addColorStop(0.55, '#1c1233')
           bg.addColorStop(1, '#0b0720')
           ctx.fillStyle = bg
           ctx.fillRect(0, 0, width, height)
 
-          ctx.fillStyle = 'rgba(255,255,255,0.8)'
-          for (let i = 0; i < 80; i++) {
-            const x = Math.random() * width
-            const y = Math.random() * height * 0.75
-            const r = Math.random() * 1.8 + 0.4
+          ctx.fillStyle = 'rgba(255,255,255,0.7)'
+          for (let i = 0; i < 70; i++) {
+            const x = (i * 137.5) % width
+            const y = (i * 83.7 + 41) % (height * 0.66)
+            const r = i % 7 === 0 ? 2 : 1
             ctx.beginPath()
             ctx.arc(x, y, r, 0, Math.PI * 2)
             ctx.fill()
           }
+          const glow = ctx.createRadialGradient(width / 2, 500, 30, width / 2, 500, 390)
+          glow.addColorStop(0, 'rgba(165,125,255,0.28)')
+          glow.addColorStop(1, 'rgba(165,125,255,0)')
+          ctx.fillStyle = glow
+          ctx.fillRect(0, 100, width, 800)
 
-          const cx = width / 2
-          const top = height * 0.24
-          const layerH = height * 0.14
-          const widths = [width * 0.2, width * 0.3, width * 0.4, width * 0.52]
-          for (let i = 0; i < widths.length; i++) {
-            const w = widths[i]
-            const y = top + i * layerH * 0.76
-            const grad = ctx.createLinearGradient(0, y, 0, y + layerH)
-            grad.addColorStop(0, this.data.c1)
-            grad.addColorStop(1, this.data.c3)
-            ctx.fillStyle = grad
-            ctx.beginPath()
-            ctx.moveTo(cx, y)
-            ctx.lineTo(cx + w, y + layerH)
-            ctx.lineTo(cx - w, y + layerH)
-            ctx.closePath()
-            ctx.fill()
-            ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-            ctx.lineWidth = width * 0.018
-            ctx.stroke()
+          // 树：优先页面同款插画 PNG，失败时手绘兜底
+          let treeImg = null
+          try { treeImg = await this._loadCanvasImage(canvas, this._shareCover()) } catch (e) {
+            console.warn('[christmas] 海报树图加载失败，使用手绘兜底:', e)
           }
-          ctx.fillStyle = this.data.trunkColor
-          ctx.fillRect(cx - width * 0.022, top + layerH * 3.1, width * 0.044, height * 0.06)
-
-          ctx.fillStyle = this.data.lightColor
-          for (let i = 0; i < 26; i++) {
-            const row = i % 4
-            const w = widths[row]
-            const y = top + row * layerH * 0.76 + layerH * 0.45
-            const span = w * 0.9
-            const x = cx + (Math.sin(i * 1.7) * 0.5) * span
-            ctx.beginPath()
-            ctx.arc(x, y, width * 0.011, 0, Math.PI * 2)
-            ctx.fill()
+          if (treeImg) {
+            const maxW = width * 0.86
+            const maxH = height * 0.55
+            const scale = Math.min(maxW / treeImg.width, maxH / treeImg.height)
+            const w = treeImg.width * scale
+            const h = treeImg.height * scale
+            ctx.drawImage(treeImg, (width - w) / 2, height * 0.08 + (maxH - h) / 2, w, h)
+          } else {
+            const cx = width / 2
+            const top = height * 0.24
+            const layerH = height * 0.14
+            const widths = [width * 0.2, width * 0.3, width * 0.4, width * 0.52]
+            for (let i = 0; i < widths.length; i++) {
+              const w = widths[i]
+              const y = top + i * layerH * 0.76
+              const grad = ctx.createLinearGradient(0, y, 0, y + layerH)
+              grad.addColorStop(0, this.data.c1)
+              grad.addColorStop(1, this.data.c3)
+              ctx.fillStyle = grad
+              ctx.beginPath()
+              ctx.moveTo(cx, y)
+              ctx.lineTo(cx + w, y + layerH)
+              ctx.lineTo(cx - w, y + layerH)
+              ctx.closePath()
+              ctx.fill()
+              ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+              ctx.lineWidth = width * 0.018
+              ctx.stroke()
+            }
+            ctx.fillStyle = this.data.trunkColor
+            ctx.fillRect(cx - width * 0.022, top + layerH * 3.1, width * 0.044, height * 0.06)
+            ctx.fillStyle = this.data.lightColor
+            for (let i = 0; i < 26; i++) {
+              const row = i % 4
+              const y = top + row * layerH * 0.76 + layerH * 0.45
+              const x = cx + Math.sin(i * 1.7) * 0.5 * widths[row] * 0.9
+              ctx.beginPath()
+              ctx.arc(x, y, width * 0.011, 0, Math.PI * 2)
+              ctx.fill()
+            }
+            ctx.font = `${Math.round(width * 0.11)}px serif`
+            ctx.textAlign = 'center'
+            ctx.fillText(this.data.topperEmoji, cx, top - height * 0.015)
           }
 
-          ctx.font = `${Math.round(width * 0.11)}px serif`
-          ctx.textAlign = 'center'
-          ctx.fillText(this.data.topperEmoji, cx, top - height * 0.015)
+          const tree = this.data.tree
+          const owner = (tree && tree.ownerName) || this.data.ownerName || '朋友'
+          const codeText = tree ? `树号 ${tree.treeCode}` : '平安夜 20:00 一起拆祝福'
 
+          // 文案卡片
+          ctx.fillStyle = 'rgba(10,8,26,0.6)'
+          this._roundRect(ctx, 40, height * 0.66, width - 80, height * 0.30, 28)
+          ctx.fill()
+
+          ctx.textAlign = 'left'
           ctx.fillStyle = '#fff6ee'
           ctx.font = `bold ${Math.round(width * 0.066)}px sans-serif`
-          ctx.fillText(`${this.data.tree ? this.data.tree.ownerName : this.data.ownerName}的圣诞树`, cx, height * 0.79)
-          ctx.font = `${Math.round(width * 0.036)}px sans-serif`
-          ctx.fillStyle = '#ffd9c8'
-          ctx.fillText(this.data.tree ? `树号 ${this.data.tree.treeCode}` : '平安夜 20:00 一起拆祝福', cx, height * 0.845)
-          ctx.fillStyle = '#b9a8ff'
+          ctx.fillText(owner + '的圣诞树', 76, height * 0.74)
+          ctx.fillStyle = '#d9c9ff'
           ctx.font = `${Math.round(width * 0.03)}px sans-serif`
-          ctx.fillText('发给朋友，请他来挂一份祝福', cx, height * 0.885)
+          ctx.fillText(codeText + ' · 平安夜一起拆封', 76, height * 0.79)
+          ctx.fillStyle = '#ffd9c8'
+          ctx.fillText('长按识别右边小程序码', 76, height * 0.845)
+          ctx.fillText('来给我的树挂一份祝福', 76, height * 0.895)
+
+          // 小程序码：失败清缓存重试一次，保证海报一定有码
+          let codeImg = null
+          for (let attempt = 0; attempt < 2 && !codeImg; attempt++) {
+            try {
+              if (attempt > 0) this._posterCodeCache = null
+              const url = await this._loadPosterCodeUrl()
+              codeImg = await this._loadCanvasImage(canvas, url)
+            } catch (e) {
+              console.warn('[christmas] 小程序码加载失败，重试:', e)
+            }
+          }
+          if (!codeImg) throw new Error('小程序码生成失败，请确认云函数已部署')
+
+          const size = width * 0.24
+          const codeX = width - 76 - size
+          // 下移小程序码，避免盖住卡片里的标题和说明文字
+          const codeY = height * 0.77
+          ctx.fillStyle = '#ffffff'
+          this._roundRect(ctx, codeX, codeY, size, size + 34, 14)
+          ctx.fill()
+          ctx.drawImage(codeImg, codeX + 10, codeY + 10, size - 20, size - 20)
+          ctx.fillStyle = '#5b3f9e'
+          ctx.font = `bold ${Math.round(width * 0.026)}px sans-serif`
+          ctx.textAlign = 'center'
+          ctx.fillText('长按识别 · 来挂祝福', codeX + size / 2, codeY + size + 24)
+          ctx.textAlign = 'left'
 
           const temp = await new Promise((resolveTemp, rejectTemp) => {
             wx.canvasToTempFilePath({
@@ -820,14 +1126,6 @@ Page({
             })
           })
           this.setData({ posterPath: temp })
-          await this._ensureSavePermission()
-          await new Promise((resolveSave, rejectSave) => {
-            wx.saveImageToPhotosAlbum({
-              filePath: temp,
-              success: () => { wx.showToast({ title: '已保存到相册', icon: 'success' }); resolveSave() },
-              fail: rejectSave
-            })
-          })
           resolve(temp)
         } catch (e) {
           reject(e)

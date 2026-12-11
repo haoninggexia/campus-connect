@@ -7,6 +7,12 @@ Page({
     loadingMatch: false
   },
 
+  // 朋友圈卡片只能带 query 给首页：有 treeCode/scene 直接送圣诞树页
+  onLoad(options) {
+    const app = getApp()
+    if (app && app._routeXmasEntry) app._routeXmasEntry(options)
+  },
+
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 0 })

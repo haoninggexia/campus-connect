@@ -25,16 +25,20 @@ const ORNAMENT_KEYS = [
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const MAX_BLESSINGS_PER_TREE = 200
 
+let collectionsReady = false
 async function ensureCollections() {
+  if (collectionsReady) return
   for (const name of [TREE_COLLECTION, BLESS_COLLECTION]) {
     try {
       await db.createCollection(name)
     } catch (e) {
       const msg = (e && (e.errMsg || e.message)) || ''
-      const exists = (e && e.errCode === -501001) || msg.includes('already exists') || msg.includes('已存在')
+      const errCode = e && Number(e.errCode)
+      const exists = errCode === -501001 || msg.includes('exists') || msg.includes('已存在')
       if (!exists) throw e
     }
   }
+  collectionsReady = true
 }
 
 function pick(list, value, fallback) {
@@ -86,9 +90,28 @@ async function getTreeByCode(treeCode) {
   return (res.data && res.data[0]) || null
 }
 
+// 云函数写入的记录不会自动带 _openid（只有小程序端直写才会），
+// 所以种树时显式写 ownerOpenid；这里优先用它，并兼容老数据里的 _openid。
 async function getMyTree(openid) {
-  const res = await db.collection(TREE_COLLECTION).where({ _openid: openid }).limit(1).get()
-  return (res.data && res.data[0]) || null
+  let res = await db.collection(TREE_COLLECTION).where({ ownerOpenid: openid }).limit(1).get()
+  if (res.data && res.data.length) return res.data[0]
+  // 兼容早期版本：云函数写入不会自动生成 _openid，旧记录可能只靠 ownerOpenid 缺失。
+  // 同时按 _openid 找一次，找到后回填 ownerOpenid，后续查询即可稳定命中。
+  res = await db.collection(TREE_COLLECTION).where({ _openid: openid }).limit(1).get()
+  const tree = (res.data && res.data[0]) || null
+  if (tree && !tree.ownerOpenid) {
+    tree.ownerOpenid = openid
+    try {
+      await db.collection(TREE_COLLECTION).doc(tree._id).update({ data: { ownerOpenid: openid } })
+    } catch (e) {
+      console.warn('[christmasTree] 回填 ownerOpenid 失败:', e)
+    }
+  }
+  return tree
+}
+
+function isTreeOwner(tree, openid) {
+  return !!tree && (tree.ownerOpenid === openid || tree._openid === openid)
 }
 
 /**
@@ -142,11 +165,48 @@ function publicTree(tree, blessings) {
   }
 }
 
+// 生成朋友圈海报用的小程序码（云调用，不需要 AppSecret）
+// 码携带 treeCode，朋友长按识别后直接进入对应圣诞树
+async function makePosterCode(event) {
+  const raw = String((event && event.treeCode) || 'INVITE').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const scene = (raw || 'INVITE').slice(0, 32)
+  // 未上线的小程序用体验版/开发版扫码时，必须显式传 envVersion，
+  // 否则官方接口默认按 release 生成，扫码后拿不到 scene（会误进自己的树）。
+  const envVersion = (event && ['trial', 'develop'].includes(event.envVersion))
+    ? event.envVersion
+    : 'release'
+  try {
+    const res = await cloud.openapi.wxacode.getUnlimited({
+      scene,
+      page: 'pages/christmas/index',
+      checkPath: false,
+      envVersion,
+      width: 280,
+      autoColor: false,
+      lineColor: { r: 52, g: 34, b: 96 }
+    })
+    const buffer = res && (res.buffer || res.data || res)
+    if (!buffer || typeof buffer.length !== 'number' || !buffer.length) {
+      throw new Error('小程序码返回内容为空')
+    }
+    const cloudPath = 'xmas-code/' + envVersion + '/' + scene + '.png'
+    const up = await cloud.uploadFile({ cloudPath, fileContent: buffer })
+    console.log('[christmasTree] 小程序码已生成:', { scene, envVersion })
+    return { code: 0, fileID: up.fileID, scene, envVersion }
+  } catch (e) {
+    console.error('[christmasTree] 小程序码生成失败:', e)
+    return { code: 500, msg: (e && (e.errMsg || e.message)) || String(e) }
+  }
+}
+
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID
   if (!openid) return { code: 401, msg: '无法获取用户身份' }
 
   const action = event.action || 'get'
+
+  // 小程序码不依赖数据表，提前处理
+  if (action === 'getPosterCode') return makePosterCode(event)
 
   try {
     await ensureCollections()
@@ -155,13 +215,18 @@ exports.main = async (event = {}) => {
       const existing = await getMyTree(openid)
       if (existing) {
         const blessings = await getBlessings(existing.treeCode, Date.now() >= REVEAL_AT, true)
-        return { code: 0, msg: '已有圣诞树', data: publicTree(existing, blessings), reused: true }
+        const reusedData = publicTree(existing, blessings)
+        reusedData.isOwner = true
+        return { code: 0, msg: '已有圣诞树', data: reusedData, reused: true }
       }
 
       const treeCode = await makeUniqueCode()
       const ownerName = cleanText(event.ownerName, 16) || '朋友'
       const data = {
         treeCode,
+        ownerOpenid: openid,
+        // 云函数写入不会自动带 _openid，显式写入以兼容旧版查询逻辑
+        _openid: openid,
         ownerName,
         ownerAvatar: cleanText(event.ownerAvatar, 500),
         treeTheme: pick(TREE_THEMES, event.treeTheme, 'violet'),
@@ -173,8 +238,10 @@ exports.main = async (event = {}) => {
         updatedAt: Date.now(),
         revealAt: REVEAL_AT
       }
-      await db.collection(TREE_COLLECTION).add({ data })
-      return { code: 0, msg: '种树成功', data: publicTree(data, []), reused: false }
+      const addRes = await db.collection(TREE_COLLECTION).add({ data })
+      const createdData = publicTree(Object.assign({}, data, { _id: addRes._id }), [])
+      createdData.isOwner = true
+      return { code: 0, msg: '种树成功', data: createdData, reused: false }
     }
 
     if (action === 'updateStyle') {
@@ -218,7 +285,15 @@ exports.main = async (event = {}) => {
         : (event.treeCode ? await getTreeByCode(cleanText(event.treeCode, 12).toUpperCase()) : await getMyTree(openid))
 
       if (!tree) return { code: 404, msg: '还没有找到这棵树' }
-      const isOwner = tree._openid === openid
+      const isOwner = isTreeOwner(tree, openid)
+      if (isOwner && !tree.ownerOpenid) {
+        tree.ownerOpenid = openid
+        try {
+          await db.collection(TREE_COLLECTION).doc(tree._id).update({ data: { ownerOpenid: openid } })
+        } catch (e) {
+          console.warn('[christmasTree] 回填 ownerOpenid 失败:', e)
+        }
+      }
       const reveal = Date.now() >= REVEAL_AT
       const blessings = await getBlessings(tree.treeCode, reveal, isOwner)
       const data = publicTree(tree, blessings)
@@ -242,22 +317,19 @@ exports.main = async (event = {}) => {
           .get()
         ;(treeRes.data || []).forEach(tree => { treeMap[tree.treeCode] = tree })
       }
-      const seen = {}
-      const data = []
-      rows.forEach(item => {
-        const code = item.treeCode
-        if (!code || seen[code]) return
-        seen[code] = true
-        const tree = treeMap[code]
-        data.push({
-          treeCode: code,
+      // 保留每一条祝福，不再按树号折叠，避免历史祝福“丢失”
+      const data = rows.filter(item => item && item.treeCode).map(item => {
+        const tree = treeMap[item.treeCode]
+        return {
+          id: item._id,
+          treeCode: item.treeCode,
           ownerName: tree ? (tree.ownerName || '匿名主人') : '朋友',
           ownerAvatar: tree ? (tree.ownerAvatar || '') : '',
           gift: item.gift || 'cat',
           content: item.content || '',
           fromName: item.fromName || '匿名朋友',
           createdAt: item.createdAt || 0
-        })
+        }
       })
       return { code: 0, msg: '获取成功', data }
     }
@@ -275,10 +347,16 @@ exports.main = async (event = {}) => {
         return { code: 404, msg: '没找到这位朋友' }
       }
 
-      const treeRes = await db.collection(TREE_COLLECTION)
-        .where({ _openid: fromOpenid })
+      let treeRes = await db.collection(TREE_COLLECTION)
+        .where({ ownerOpenid: fromOpenid })
         .limit(1)
         .get()
+      if (!treeRes.data || !treeRes.data.length) {
+        treeRes = await db.collection(TREE_COLLECTION)
+          .where({ _openid: fromOpenid })
+          .limit(1)
+          .get()
+      }
       if (!treeRes.data || !treeRes.data.length) {
         return { code: 404, msg: 'TA还没有种树' }
       }
@@ -303,7 +381,7 @@ exports.main = async (event = {}) => {
       const fromName = cleanText(event.fromName, 16) || '匿名朋友'
       const privateOnly = !!event.privateOnly
       const reveal = Date.now() >= REVEAL_AT
-      const isSelf = tree._openid === openid
+      const isSelf = isTreeOwner(tree, openid)
 
       // 给别人挂：每人每树只挂一次；写给自己可多次
       if (!isSelf && !privateOnly) {

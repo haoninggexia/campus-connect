@@ -115,6 +115,42 @@ App({
         return this.appIMDelegate.getIMHandlerDelegate();
     },
 
+    // 朋友圈卡片 / 小程序码入口统一跳到圣诞树页
+    // 朋友圈分享只能带 query、不能指定 path；小程序码的树号在 query.scene（App 层的 options.scene 是场景值数字）
+    _routeXmasEntry(options) {
+        if (!options) return
+        const q = options.query || options
+        let raw = q.treeCode || q.scene || ''
+        try { raw = decodeURIComponent(String(raw)) } catch (e) { raw = String(raw) }
+        const m = String(raw).match(/(?:^|&)treeCode=([^&]+)/)
+        if (m) raw = m[1]
+        const code = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '')
+        // 页面参数里的 scene 也可能是系统场景值（1xxx），不是树号
+        if (!code || (!q.treeCode && /^\d{1,4}$/.test(code))) return
+
+        const target = '/pages/christmas/index?treeCode=' + code + '&from=share'
+        if (this._xmasLastRoute === target && Date.now() - this._xmasLastAt < 5000) return
+        this._xmasLastRoute = target
+        this._xmasLastAt = Date.now()
+
+        // onLaunch 时页面栈可能还没就绪，延后到下一 tick
+        setTimeout(() => {
+            const pages = getCurrentPages()
+            const cur = pages && pages.length ? pages[pages.length - 1] : null
+            if (cur && cur.route === 'pages/christmas/index') {
+                // 同路由但树号不同（例如已在自己的树上扫了别人的海报码），必须按新树号重新进入
+                const curRaw = (cur.options && (cur.options.treeCode || cur.options.scene)) ||
+                    (cur.data && cur.data.tree && cur.data.tree.treeCode) || ''
+                const curCode = String(curRaw).toUpperCase().replace(/[^A-Z0-9]/g, '')
+                if (curCode === code) return
+            }
+            wx.reLaunch({
+                url: target,
+                fail: (e) => console.warn('[xmas] 分享入口跳转失败:', e)
+            })
+        }, 0)
+    },
+
     onLaunch(options) {
         this.ensureLocalUser()
         try {
@@ -146,6 +182,9 @@ App({
 
         // tabBar“消息”总未读角标
         this.startUnreadPolling();
+
+        // 朋友圈卡片 / 小程序码：跳到分享者的树
+        this._routeXmasEntry(options);
     },
 
     onHide() {
@@ -161,5 +200,6 @@ App({
         }
         this.ensureRegisteredUser();
         this.startUnreadPolling();
+        this._routeXmasEntry(options);
     }
 });
