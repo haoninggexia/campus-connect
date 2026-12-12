@@ -81,6 +81,7 @@ Page({
     isOwner: false,
     loading: false,
     loadError: false,
+    keyboardHeight: 0,
 
     countdownDays: '--',
     countdownText: '--',
@@ -424,13 +425,19 @@ Page({
     const panel = Object.assign({}, this.data.panel)
     Object.keys(panel).forEach(k => { panel[k] = false })
     panel[name] = true
-    this.setData({ panel })
+    this.setData({ panel, keyboardHeight: 0 })
   },
 
   _closePanel(name) {
     const panel = Object.assign({}, this.data.panel)
     panel[name] = false
-    this.setData({ panel })
+    this.setData({ panel, keyboardHeight: 0 })
+  },
+
+  // 键盘弹起时记录高度，底部面板整体上移，避免输入框被遮住
+  onKeyboardHeightChange(e) {
+    const height = (e && e.detail && e.detail.height) || 0
+    this.setData({ keyboardHeight: height })
   },
 
   onClosePanel(e) {

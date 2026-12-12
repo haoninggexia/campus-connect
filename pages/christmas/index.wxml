@@ -219,7 +219,7 @@
 
     <!-- ======== 昵称面板 ======== -->
     <view wx:if="{{panel.name}}" class="mask" bindtap="onClosePanel" data-panel="name">
-      <view class="sheet name-sheet" catchtap="noop">
+      <view class="sheet name-sheet" catchtap="noop" style="margin-bottom:{{keyboardHeight}}px">
         <view class="sheet-head">
           <text class="sheet-title">让朋友认出你</text>
           <text class="sheet-close" bindtap="onClosePanel" data-panel="name">×</text>
@@ -230,7 +230,7 @@
           <text wx:else class="avatar-plus">+</text>
         </view>
         <view class="avatar-tip">选个头像（可以不选）</view>
-        <input class="input" value="{{ownerName}}" bindinput="onOwnerNameInput" maxlength="16" placeholder="朋友平时怎么叫你？" placeholder-class="ph" />
+        <input class="input" value="{{ownerName}}" bindinput="onOwnerNameInput" bindkeyboardheightchange="onKeyboardHeightChange" adjust-position="{{false}}" maxlength="16" placeholder="朋友平时怎么叫你？" placeholder-class="ph" />
         <button class="btn primary full" bindtap="onConfirmName">就这样，继续</button>
       </view>
     </view>
@@ -376,13 +376,13 @@
 
     <!-- ======== 改昵称面板 ======== -->
     <view wx:if="{{panel.sign}}" class="mask" bindtap="onClosePanel" data-panel="sign">
-      <view class="sheet name-sheet" catchtap="noop">
+      <view class="sheet name-sheet" catchtap="noop" style="margin-bottom:{{keyboardHeight}}px">
         <view class="sheet-head">
           <text class="sheet-title">改个昵称</text>
           <text class="sheet-close" bindtap="onClosePanel" data-panel="sign">×</text>
         </view>
         <view class="sheet-desc">朋友在你的树上看到的名字</view>
-        <input class="input" value="{{signDraft}}" bindinput="onSignInput" maxlength="16" placeholder="你的昵称" placeholder-class="ph" />
+        <input class="input" value="{{signDraft}}" bindinput="onSignInput" bindkeyboardheightchange="onKeyboardHeightChange" adjust-position="{{false}}" maxlength="16" placeholder="你的昵称" placeholder-class="ph" />
         <button class="btn primary full" bindtap="onSaveSign">保存</button>
       </view>
     </view>
