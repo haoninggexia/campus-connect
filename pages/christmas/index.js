@@ -902,16 +902,6 @@ Page({
     this.setData({ showPosterPreview: false })
   },
 
-  onShareToMomentsCard() {
-    this.setData({ showPosterPreview: false })
-    wx.showModal({
-      title: '发小横条到朋友圈',
-      content: '点右上角「···」→「分享到朋友圈」。朋友点开卡片就能直接进入你的圣诞树挂祝福。',
-      confirmText: '知道了',
-      showCancel: false
-    })
-  },
-
   async onSavePosterToAlbum() {
     const temp = this.data.posterPath
     if (!temp) { wx.showToast({ title: '请先生成海报', icon: 'none' }); return }

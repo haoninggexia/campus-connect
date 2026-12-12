@@ -401,7 +401,6 @@
       </scroll-view>
       <view class="pp-tip">朋友长按海报上的小程序码，可直接进入你的圣诞树挂祝福</view>
       <button class="pp-btn primary" bindtap="onSavePosterToAlbum">保存到相册 · 发朋友圈图片</button>
-      <button class="pp-btn ghost" bindtap="onShareToMomentsCard">改用小横条分享</button>
     </view>
   </view>
 
