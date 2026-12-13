@@ -112,6 +112,7 @@ Page({
     lightColor: '#7fe4ff',
     topperEmoji: '🎀',
     sceneBg: D.SCENES[0].bg,
+    sceneArt: '/image/xmas/bg_dusk.jpg',
     sceneProps: D.SCENES[0].props,
     sceneMoon: true,
     sceneSnow: false,
@@ -302,6 +303,7 @@ Page({
       lightColor: theme.lights,
       topperEmoji: topper.emoji,
       sceneBg: scene.bg,
+      sceneArt: '/image/xmas/bg_' + (scene.key || 'dusk') + '.jpg',
       sceneProps: scene.props,
       sceneMoon: !!scene.moon,
       sceneSnow: !!scene.snow
@@ -466,6 +468,7 @@ Page({
     this.setData({
       selScene: key,
       sceneBg: scene.bg,
+      sceneArt: '/image/xmas/bg_' + (scene.key || 'dusk') + '.jpg',
       sceneProps: scene.props,
       sceneMoon: !!scene.moon,
       sceneSnow: !!scene.snow
@@ -1034,6 +1037,152 @@ Page({
     ctx.fillRect(0, 0, width, height)
   },
 
+  // 场景细节：柔光、月亮、星空、雪地、灯塔小船，让海报背景更接近页面插画感
+  _drawPosterScene(ctx, scene, width, height) {
+    this._applyPosterBackground(ctx, scene, width, height)
+
+    const halo = ctx.createRadialGradient(width / 2, height * 0.36, 20, width / 2, height * 0.36, width * 0.48)
+    halo.addColorStop(0, 'rgba(255,238,214,0.30)')
+    halo.addColorStop(1, 'rgba(255,238,214,0)')
+    ctx.fillStyle = halo
+    ctx.fillRect(0, 0, width, height)
+
+    if (scene.moon) {
+      const mx = width * 0.17
+      const my = height * 0.15
+      const mr = width * 0.07
+      const mg = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 2.8)
+      mg.addColorStop(0, 'rgba(255,246,214,0.55)')
+      mg.addColorStop(1, 'rgba(255,246,214,0)')
+      ctx.fillStyle = mg
+      ctx.beginPath(); ctx.arc(mx, my, mr * 2.8, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#fff6d8'
+      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill()
+    }
+
+    if (scene.props === 'stars' || scene.props === 'aurora') {
+      for (let i = 0; i < 90; i++) {
+        const x = (i * 137.5) % width
+        const y = (i * 83.7 + 41) % (height * 0.62)
+        const big = i % 9 === 0
+        ctx.fillStyle = big ? 'rgba(255,247,210,0.95)' : 'rgba(255,255,255,0.7)'
+        ctx.beginPath(); ctx.arc(x, y, big ? 2.2 : 1.1, 0, Math.PI * 2); ctx.fill()
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+      ctx.lineWidth = 1.6
+      for (let i = 0; i < 6; i++) {
+        const x = width * (0.12 + i * 0.15)
+        const y = height * (0.12 + (i % 3) * 0.13)
+        const r = 8 + (i % 3) * 3
+        ctx.beginPath()
+        ctx.moveTo(x - r, y); ctx.lineTo(x + r, y)
+        ctx.moveTo(x, y - r); ctx.lineTo(x, y + r)
+        ctx.stroke()
+      }
+    }
+
+    if (scene.props === 'aurora') {
+      const aurora = ctx.createLinearGradient(0, height * 0.1, 0, height * 0.45)
+      aurora.addColorStop(0, 'rgba(120,255,215,0)')
+      aurora.addColorStop(0.5, 'rgba(120,255,215,0.22)')
+      aurora.addColorStop(1, 'rgba(150,120,255,0)')
+      ctx.fillStyle = aurora
+      ctx.beginPath()
+      ctx.moveTo(0, height * 0.18)
+      ctx.quadraticCurveTo(width * 0.3, height * 0.38, width * 0.6, height * 0.2)
+      ctx.quadraticCurveTo(width * 0.85, height * 0.08, width, height * 0.26)
+      ctx.lineTo(width, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill()
+    }
+
+    // 雪地
+    const ground = ctx.createLinearGradient(0, height * 0.66, 0, height)
+    ground.addColorStop(0, 'rgba(255,255,255,0)')
+    ground.addColorStop(0.4, 'rgba(248,251,255,0.82)')
+    ground.addColorStop(1, '#f1e9dc')
+    ctx.fillStyle = ground
+    ctx.beginPath()
+    ctx.moveTo(0, height * 0.76)
+    ctx.quadraticCurveTo(width * 0.5, height * 0.68, width, height * 0.77)
+    ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
+
+    // 暮色海岸：灯塔 + 小船
+    if (scene.props === 'lighthouse') {
+      const lx = width * 0.86
+      const ly = height * 0.42
+      ctx.fillStyle = '#fff7ed'
+      ctx.fillRect(lx - 19, ly, 38, height * 0.22)
+      ctx.fillStyle = '#d85b5b'
+      for (let i = 0; i < 4; i++) ctx.fillRect(lx - 19, ly + height * 0.03 + i * height * 0.05, 38, height * 0.022)
+      ctx.fillStyle = '#ffe9a8'
+      ctx.beginPath(); ctx.arc(lx, ly - 10, 17, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#5b3a4a'
+      ctx.beginPath(); ctx.moveTo(lx - 24, ly - 20); ctx.lineTo(lx, ly - 44); ctx.lineTo(lx + 24, ly - 20); ctx.closePath(); ctx.fill()
+      const beam = ctx.createLinearGradient(lx, ly - 10, lx - width * 0.42, height * 0.3)
+      beam.addColorStop(0, 'rgba(255,240,190,0.45)')
+      beam.addColorStop(1, 'rgba(255,240,190,0)')
+      ctx.fillStyle = beam
+      ctx.beginPath(); ctx.moveTo(lx, ly - 10); ctx.lineTo(lx - width * 0.42, height * 0.24); ctx.lineTo(lx - width * 0.42, height * 0.42); ctx.closePath(); ctx.fill()
+
+      const bx = width * 0.14
+      const by = height * 0.73
+      ctx.fillStyle = '#7b4a3a'
+      ctx.beginPath(); ctx.moveTo(bx - 58, by); ctx.lineTo(bx + 58, by); ctx.lineTo(bx + 38, by + 26); ctx.lineTo(bx - 38, by + 26); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = '#f7efe2'; ctx.lineWidth = 4
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 74); ctx.stroke()
+      ctx.fillStyle = '#f6e5c8'
+      ctx.beginPath(); ctx.moveTo(bx + 5, by - 70); ctx.lineTo(bx + 46, by - 14); ctx.lineTo(bx + 5, by - 14); ctx.closePath(); ctx.fill()
+    }
+
+    if (scene.snow || scene.props === 'falling' || scene.props === 'candy') {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'
+      for (let i = 0; i < 46; i++) {
+        const x = (i * 97.3) % width
+        const y = (i * 61.7 + 23) % (height * 0.72)
+        ctx.beginPath(); ctx.arc(x, y, i % 5 === 0 ? 3 : 1.6, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+  },
+
+  // 树木牌与星芒点缀
+  _drawPosterTreeExtras(ctx, box) {
+    if (!box) return
+    const owner = (this.data.tree && this.data.tree.ownerName) || this.data.ownerName || '朋友'
+    const spark = (x, y, r) => {
+      ctx.strokeStyle = 'rgba(255,248,214,0.9)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(x - r, y); ctx.lineTo(x + r, y)
+      ctx.moveTo(x, y - r); ctx.lineTo(x, y + r)
+      ctx.stroke()
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = box.x + box.w * (0.2 + ((i * 0.173) % 0.6))
+      const y = box.y + box.h * (0.28 + ((i * 0.137) % 0.5))
+      spark(x, y, 5 + (i % 3) * 2)
+    }
+
+    const sw = 196
+    const sh = 78
+    const sx = box.x + box.w * 0.64
+    const sy = box.y + box.h * 0.84
+    ctx.save()
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'
+    this._roundRect(ctx, sx + 5, sy + 7, sw, sh, 12); ctx.fill()
+    ctx.fillStyle = '#a9764a'
+    this._roundRect(ctx, sx, sy, sw, sh, 12); ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.fillStyle = '#fff4dc'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 25px sans-serif'
+    ctx.fillText(`${owner}的树`, sx + sw / 2, sy + 29)
+    ctx.font = '20px sans-serif'
+    ctx.fillText(`收到 ${(this.data.blessings || []).length} 个`, sx + sw / 2, sy + 57)
+    ctx.restore()
+  },
+
   // 朋友圈海报：插画树 + 文案 + 真正的小程序码（长按识别直达对应树）
   _drawPoster() {
     return new Promise((resolve, reject) => {
@@ -1049,25 +1198,19 @@ Page({
           const ctx = canvas.getContext('2d')
           ctx.scale(dpr, dpr)
 
-          // 背景与用户选择的场景一致，并保留对应的月亮 / 星空点缀
+          // 背景与用户选择的场景一致：优先使用手绘插画，失败时退回绘制版
           const scene = D.findScene((this.data.tree && this.data.tree.scene) || this.data.selScene)
-          this._applyPosterBackground(ctx, scene, width, height)
-          if (scene.moon) {
-            ctx.fillStyle = 'rgba(255,246,214,0.85)'
-            ctx.beginPath()
-            ctx.arc(width * 0.18, height * 0.14, width * 0.075, 0, Math.PI * 2)
-            ctx.fill()
+          let sceneArt = null
+          try { sceneArt = await this._loadCanvasImage(canvas, this.data.sceneArt) } catch (e) {
+            console.warn('[christmas] 海报背景加载失败，使用绘制兜底:', e)
           }
-          if (scene.props === 'stars' || scene.props === 'aurora') {
-            ctx.fillStyle = 'rgba(255,255,255,0.7)'
-            for (let i = 0; i < 70; i++) {
-              const x = (i * 137.5) % width
-              const y = (i * 83.7 + 41) % (height * 0.66)
-              const r = i % 7 === 0 ? 2 : 1
-              ctx.beginPath()
-              ctx.arc(x, y, r, 0, Math.PI * 2)
-              ctx.fill()
-            }
+          if (sceneArt) {
+            const scale = Math.max(width / sceneArt.width, height / sceneArt.height)
+            const sw = width / scale
+            const sh = height / scale
+            ctx.drawImage(sceneArt, (sceneArt.width - sw) / 2, (sceneArt.height - sh) / 2, sw, sh, 0, 0, width, height)
+          } else {
+            this._drawPosterScene(ctx, scene, width, height)
           }
 
           // 树：优先页面同款插画 PNG，失败时手绘兜底
@@ -1086,6 +1229,11 @@ Page({
             const treeY = height * 0.08 + (maxH - h) / 2
             treeBox = { x: treeX, y: treeY, w, h }
             ctx.drawImage(treeImg, treeX, treeY, w, h)
+            // 树顶装饰跟随用户选择，盖住树图自带的蝴蝶结
+            ctx.font = `${Math.round(width * 0.075)}px sans-serif`
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'alphabetic'
+            ctx.fillText(this.data.topperEmoji, width / 2, treeY + 8)
           } else {
             const cx = width / 2
             const top = height * 0.24
@@ -1130,6 +1278,7 @@ Page({
             }
           }
           this._drawPosterOrnaments(ctx, treeBox)
+          this._drawPosterTreeExtras(ctx, treeBox)
 
           const tree = this.data.tree
           const owner = (tree && tree.ownerName) || this.data.ownerName || '朋友'

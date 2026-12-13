@@ -113,6 +113,28 @@ page {
   height: 940rpx;
 }
 
+/* 手绘场景插画（放在最底层，渐变仅作加载兜底） */
+.scene-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+/* 已有插画背景，隐藏原来简易的 CSS 装饰层 */
+.scene-box .stars,
+.scene-box .moon,
+.scene-box .beam,
+.scene-box .ground,
+.full-scene .full-stars,
+.full-scene .full-moon,
+.full-scene .full-beam,
+.full-scene .full-sun {
+  display: none;
+}
+
 /* 星星 */
 .stars { position: absolute; left: 0; right: 0; top: 0; height: 70%; }
 .st {
@@ -205,6 +227,8 @@ page {
   width: 560rpx;
   height: 620rpx;
   transform: translateX(-50%);
+  /* transform 会创建层叠上下文，需显式抬高，避免被后面的白色雪地盖住树干 */
+  z-index: 3;
 }
 
 .tree-box.main {
@@ -316,9 +340,10 @@ page {
 /* ================= 名牌 ================= */
 .tree-sign {
   position: absolute;
-  left: 50%;
-  bottom: 150rpx;
-  transform: translateX(-50%) rotate(-2deg);
+  right: 28rpx;
+  bottom: 170rpx;
+  transform: rotate(-2deg);
+  z-index: 5;
   padding: 12rpx 26rpx;
   border-radius: 12rpx;
   background: #b9cfe0;
@@ -804,41 +829,34 @@ page {
   overflow: hidden;
 }
 
-.preview-tree {
+.preview-art {
   position: absolute;
-  left: 50%;
-  bottom: 10rpx;
-  width: 320rpx;
-  height: 260rpx;
-  transform: translateX(-50%);
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
 }
 
-.pv-layer {
+.preview-tree-img {
   position: absolute;
   left: 50%;
+  bottom: 6rpx;
+  width: 300rpx;
+  height: 288rpx;
   transform: translateX(-50%);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-.pv-layer.a { width: 120rpx; height: 120rpx; top: 24rpx; }
-.pv-layer.b { width: 180rpx; height: 130rpx; top: 92rpx; }
-.pv-layer.c { width: 240rpx; height: 140rpx; top: 160rpx; }
-
-.pv-trunk {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 36rpx;
-  height: 50rpx;
-  transform: translateX(-50%);
+  z-index: 1;
 }
 
-.pv-topper {
+.preview-topper {
   position: absolute;
   left: 50%;
-  top: -16rpx;
+  top: 6rpx;
   transform: translateX(-50%);
-  font-size: 50rpx;
-  z-index: 4;
+  font-size: 48rpx;
+  line-height: 1;
+  z-index: 2;
+  filter: drop-shadow(0 2rpx 6rpx rgba(0, 0, 0, 0.35));
 }
 
 .tabs {
@@ -884,20 +902,23 @@ page {
 
 .swatch {
   width: 100%;
-  height: 100rpx;
+  height: 116rpx;
   border-radius: 16rpx;
+  background: #f6f1ea;
 }
 
-.tree-swatch {
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+.swatch.thumb {
+  display: block;
+  border: 2rpx solid rgba(0, 0, 0, 0.06);
 }
 
 .swatch.emoji {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f2ece2;
-  font-size: 52rpx;
+  background: radial-gradient(circle at 50% 32%, #fff 0%, #f1e6f5 62%, #e6d7ef 100%);
+  box-shadow: inset 0 0 0 2rpx rgba(255, 255, 255, 0.75);
+  font-size: 56rpx;
 }
 
 .option-label {
