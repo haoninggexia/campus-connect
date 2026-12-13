@@ -46,6 +46,8 @@ App({
     ensureRegisteredUser() {
         if (!wx.cloud) return
         const userInfo = this.ensureLocalUser()
+        // 未在学校页完成注册前，不把用户放入匹配池
+        if (!userInfo.university) return
         wx.cloud.callFunction({
             name: 'matchRoom',
             data: { action: 'register', userInfo }
@@ -119,6 +121,8 @@ App({
     // 朋友圈分享只能带 query、不能指定 path；小程序码的树号在 query.scene（App 层的 options.scene 是场景值数字）
     _routeXmasEntry(options) {
         if (!options) return
+        // 朋友圈单页模式（scene=1154）禁止 reLaunch，卡片已经打开分享页，交给页面 onLoad 解析 query
+        if (Number(options.scene) === 1154) return
         const q = options.query || options
         let raw = q.treeCode || q.scene || ''
         try { raw = decodeURIComponent(String(raw)) } catch (e) { raw = String(raw) }
@@ -147,6 +151,30 @@ App({
             wx.reLaunch({
                 url: target,
                 fail: (e) => console.warn('[xmas] 分享入口跳转失败:', e)
+            })
+        }, 0)
+    },
+
+    // 朋友圈卡片（非圣诞树页）只能带 query，单页模式下无法跳转；
+    // 用户点底部「前往小程序」进入真实小程序后，统一送到首页。
+    _routeTimelineHome(options) {
+        if (!options) return
+        const q = options.query || options
+        if (q.from !== 'timeline') return
+        const scene = Number(options.scene !== undefined ? options.scene : q.scene)
+        if (scene === 1154) return // 单页模式禁止 reLaunch，交给首页入口预览引导
+        const key = String(q.from) + '_' + scene
+        const now = Date.now()
+        if (this._timelineHomeKey === key && now - this._timelineHomeAt < 5000) return
+        this._timelineHomeKey = key
+        this._timelineHomeAt = now
+        setTimeout(() => {
+            const pages = getCurrentPages()
+            const cur = pages && pages.length ? pages[pages.length - 1] : null
+            if (cur && cur.route === 'pages/chat-list/chat-list') return
+            wx.reLaunch({
+                url: '/pages/chat-list/chat-list',
+                fail: (e) => console.warn('[timeline] 朋友圈卡片进入首页失败:', e)
             })
         }, 0)
     },
@@ -185,6 +213,8 @@ App({
 
         // 朋友圈卡片 / 小程序码：跳到分享者的树
         this._routeXmasEntry(options);
+        // 其他页面朋友圈卡片：进入小程序后跳首页
+        this._routeTimelineHome(options);
     },
 
     onHide() {
@@ -201,5 +231,6 @@ App({
         this.ensureRegisteredUser();
         this.startUnreadPolling();
         this._routeXmasEntry(options);
+        this._routeTimelineHome(options);
     }
 });

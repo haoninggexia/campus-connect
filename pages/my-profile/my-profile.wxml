@@ -1,4 +1,6 @@
 <!--pages/my-profile/my-profile.wxml-->
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="container" style="padding-top: {{statusBarHeight + navBarHeight + 10}}px;">
   <!-- 自定义导航栏：右上角保存按钮 -->
   <view class="custom-nav" style="padding-top: {{statusBarHeight}}px;">

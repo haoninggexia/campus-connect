@@ -1,3 +1,5 @@
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="page-container">
   <view class="card">
     <view class="title">你的回声谷 隐私政策</view>

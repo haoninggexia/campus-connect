@@ -10,6 +10,8 @@ const fontSizeLevels = [
   { name: '超特大', size: 52 }   // 7
 ]
 
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     fontSizeLevels,
@@ -17,7 +19,11 @@ Page({
     currentSize: 36
   },
 
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
   onLoad(options) {
+    timelineShare.prepare(this, options)
     console.log('=== 字体大小设置页面 onLoad ===')
     console.log('页面参数:', options)
 

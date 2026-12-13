@@ -1,4 +1,6 @@
 // pages/chat-room/chat-room.js
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     roomId: '',
@@ -36,7 +38,11 @@ Page({
     playingVoiceId: null // 正在播放的语音消息标识（sendTime 或 index）
   },
 
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
   onLoad(options) {
+    timelineShare.prepare(this, options)
     console.log('聊天室页面 onLoad')
     const { roomId, university, isCreator, readOnly } = options
     const userInfo = wx.getStorageSync('user_info') || {}

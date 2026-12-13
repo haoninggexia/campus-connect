@@ -1,4 +1,6 @@
 <!--pages/closed/closed.wxml-->
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="page">
   <view class="bg-glow"></view>
 

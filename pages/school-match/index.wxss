@@ -1,0 +1,109 @@
+/* pages/school-match/index.wxss */
+page {
+  background: #05030f;
+}
+
+.match-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 80rpx 40rpx 140rpx;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(0, 255, 255, 0.12), transparent 42%),
+    radial-gradient(circle at 85% 35%, rgba(255, 0, 255, 0.12), transparent 40%),
+    linear-gradient(180deg, #05030f 0%, #0a0520 100%);
+}
+
+.hero {
+  margin-bottom: 72rpx;
+  text-align: center;
+}
+
+.hero-title {
+  font-size: 56rpx;
+  font-weight: 900;
+  letter-spacing: 8rpx;
+  color: #f2f0ff;
+  text-shadow:
+    0 0 24rpx rgba(0, 255, 255, 0.65),
+    0 0 60rpx rgba(255, 0, 255, 0.35);
+}
+
+.hero-subtitle {
+  margin-top: 18rpx;
+  font-size: 26rpx;
+  color: #9b94c4;
+}
+
+.action-card {
+  margin-bottom: 40rpx;
+  padding: 48rpx 36rpx 36rpx;
+  border-radius: 32rpx;
+  background: rgba(12, 10, 32, 0.86);
+  border: 2rpx solid rgba(0, 255, 255, 0.28);
+  box-shadow:
+    0 0 40rpx rgba(0, 255, 255, 0.14),
+    inset 0 0 30rpx rgba(0, 255, 255, 0.05);
+}
+
+.action-btn {
+  width: 100%;
+  height: 112rpx;
+  line-height: 112rpx;
+  border-radius: 56rpx;
+  font-size: 34rpx;
+  font-weight: 800;
+  letter-spacing: 8rpx;
+  color: #05030f;
+  border: none;
+}
+
+.action-btn::after {
+  border: none;
+}
+
+.match-btn {
+  background: linear-gradient(135deg, #00ffcc 0%, #00ffff 45%, #7b2fff 100%);
+  box-shadow:
+    0 0 36rpx rgba(0, 255, 255, 0.55),
+    0 0 60rpx rgba(123, 47, 255, 0.3);
+}
+
+.btn-desc {
+  margin-top: 26rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #9b94c4;
+}
+
+.locked-card {
+  border-color: rgba(255, 105, 150, 0.32);
+  box-shadow: 0 0 40rpx rgba(255, 105, 150, 0.12);
+}
+
+.locked-title {
+  text-align: center;
+  font-size: 24rpx;
+  color: #8f88b8;
+  letter-spacing: 4rpx;
+}
+
+.locked-school {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 38rpx;
+  font-weight: 800;
+  color: #fff2f8;
+  text-shadow: 0 0 24rpx rgba(255, 105, 150, 0.45);
+}
+
+.secondary-btn {
+  margin-top: 36rpx;
+  background: rgba(0, 255, 255, 0.08);
+  border: 2rpx solid rgba(0, 255, 255, 0.5);
+  color: #00ffff;
+  box-shadow: none;
+}
+
+.secondary-btn::after {
+  border: none;
+}

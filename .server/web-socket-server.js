@@ -12,7 +12,7 @@ module.exports = class WebSocketServer {
         this._users = [{
             userId: 'user_001',
             nickName: '柳如月',
-            myHeadUrl: '/image/my_head.jpeg'
+            myHeadUrl: '/image/other_head.jpg'
         }, {
             userId: 'user_002',
             nickName: '李恺新',

@@ -1,5 +1,5 @@
-// 云函数入口：从已注册用户中随机匹配一个对象，创建离线聊天室
-// action: register | find
+// 云函数入口：按学校注册并匹配同校用户，创建离线聊天室
+// action: profile | register | find
 const cloud = require('wx-server-sdk')
 
 cloud.init({
@@ -42,6 +42,7 @@ function makeRoomId() {
   return `room_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
+// 写入用户资料。学校一经设置不可更改：已绑定学校时，空值保留原学校，不同学校返回冲突。
 async function upsertRegisteredUser(openid, user) {
   const [byOpenid, byUserID] = await Promise.all([
     db.collection(USERS_COLLECTION).where({ _openid: openid }).limit(1).get(),
@@ -49,29 +50,41 @@ async function upsertRegisteredUser(openid, user) {
   ])
 
   const existing = byOpenid.data[0] || byUserID.data[0] || null
+  const requestedUniversity = user.university || ''
+  const existingUniversity = existing ? (existing.university || '') : ''
+
+  if (existingUniversity && requestedUniversity && requestedUniversity !== existingUniversity) {
+    return { conflict: true, university: existingUniversity }
+  }
+
+  const finalUniversity = existingUniversity || requestedUniversity
   const data = {
     userID: user.userID,
     nickName: user.nickName,
     avatarUrl: user.avatarUrl,
     customAvatar: user.customAvatar,
     gender: user.gender,
-    university: user.university,
+    university: finalUniversity,
     updateTime: db.serverDate()
   }
 
   if (existing) {
     await db.collection(USERS_COLLECTION).doc(existing._id).update({ data })
-    return existing
+  } else {
+    await db.collection(USERS_COLLECTION).add({
+      data: {
+        _openid: openid,
+        ...data,
+        createTime: db.serverDate()
+      }
+    })
   }
 
-  await db.collection(USERS_COLLECTION).add({
-    data: {
-      _openid: openid,
-      ...data,
-      createTime: db.serverDate()
-    }
-  })
-  return null
+  return {
+    conflict: false,
+    university: finalUniversity,
+    userID: user.userID
+  }
 }
 
 // 允许多会话，但避免同一个用户与同一伙伴重复建立进行中的聊天
@@ -114,14 +127,35 @@ exports.main = async (event, context) => {
   }
 
   const action = event.action || 'find'
-  const me = normalizeUser(event.userInfo, openid)
+  let me = normalizeUser(event.userInfo, openid)
 
   try {
     await ensureCollections()
 
+    if (action === 'profile') {
+      const res = await db.collection(USERS_COLLECTION)
+        .where({ _openid: openid })
+        .limit(1)
+        .get()
+      const doc = res.data[0] || null
+      const university = doc ? (doc.university || '') : ''
+      return { code: 0, msg: 'ok', data: { university } }
+    }
+
     if (action === 'register') {
-      await upsertRegisteredUser(openid, me)
-      return { code: 0, msg: '注册成功', data: me }
+      const saved = await upsertRegisteredUser(openid, me)
+      if (saved.conflict) {
+        return {
+          code: 403,
+          msg: `你已在「${saved.university}」注册，不能更换学校`,
+          data: { university: saved.university }
+        }
+      }
+      return {
+        code: 0,
+        msg: '注册成功',
+        data: Object.assign({}, me, { university: saved.university })
+      }
     }
 
     if (action === 'enable' || action === 'disable' || action === 'status') {
@@ -129,7 +163,22 @@ exports.main = async (event, context) => {
     }
 
     if (action === 'find') {
-      await upsertRegisteredUser(openid, me)
+      const saved = await upsertRegisteredUser(openid, me)
+      if (saved.conflict) {
+        return {
+          code: 403,
+          msg: `你已在「${saved.university}」注册，不能更换学校`,
+          data: { university: saved.university }
+        }
+      }
+
+      const boundUniversity = saved.university || ''
+      if (!boundUniversity) {
+        return { code: 403, msg: '请先完成学校注册', data: { university: '' } }
+      }
+
+      // 学校一律以云端记录为准，不信任客户端传入的 university
+      me = normalizeUser(Object.assign({}, me, { university: boundUniversity }), openid)
 
       const res = await db.collection(USERS_COLLECTION)
         .orderBy('createTime', 'asc')
@@ -140,7 +189,10 @@ exports.main = async (event, context) => {
         (res.data || []).filter((user) => {
           const userID = user.userID || ''
           const userOpenid = user._openid || ''
-          return userID && userID !== me.userID && userOpenid !== openid
+          const userUniversity = user.university || ''
+          if (!userID || userID === me.userID || userOpenid === openid) return false
+          if (!userUniversity || userUniversity !== me.university) return false
+          return true
         })
       )
 
@@ -167,7 +219,7 @@ exports.main = async (event, context) => {
       await db.collection(ROOM_COLLECTION).add({
         data: {
           _id: roomId,
-          university: '',
+          university: me.university || '',
           status: 2,
           roomName: `${me.nickName} · ${partner.nickName}`,
           user1: me,

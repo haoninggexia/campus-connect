@@ -176,6 +176,58 @@ page {
   color: #ff9fc8;
 }
 
+.school-section {
+  margin-top: 56rpx;
+}
+
+.section-title {
+  margin-bottom: 24rpx;
+  padding-left: 8rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #9b94c4;
+  letter-spacing: 4rpx;
+}
+
+.school-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.school-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 104rpx;
+  margin-bottom: 24rpx;
+  padding: 24rpx 32rpx;
+  box-sizing: border-box;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, rgba(0, 255, 255, 0.08), rgba(123, 47, 255, 0.08));
+  border: 2rpx solid rgba(0, 255, 255, 0.22);
+  box-shadow: 0 0 28rpx rgba(0, 255, 255, 0.08);
+}
+
+.school-item-hover {
+  background: linear-gradient(135deg, rgba(0, 255, 255, 0.16), rgba(123, 47, 255, 0.16));
+  border-color: rgba(0, 255, 255, 0.5);
+}
+
+.school-name {
+  flex: 1;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #f2f0ff;
+  letter-spacing: 2rpx;
+}
+
+.school-arrow {
+  margin-left: 16rpx;
+  font-size: 46rpx;
+  line-height: 1;
+  color: #00ffff;
+}
+
 @keyframes breathe {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.8); }

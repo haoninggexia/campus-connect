@@ -1,5 +1,6 @@
 // pages/my-profile/my-profile.js
 const app = getApp()
+const timelineShare = require('../../utils/timeline-share')
 
 Page({
   data: {
@@ -83,7 +84,11 @@ Page({
     this.setData({ statusBarHeight, navBarHeight, navRightSpace });
   },
 
-  onLoad() {
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
+  onLoad(options) {
+    timelineShare.prepare(this, options)
     // 检查登录状态，未登录则跳转到登录页
     if (!this.checkLogin()) return;
 

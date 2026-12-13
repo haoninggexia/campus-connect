@@ -111,7 +111,7 @@ async function getMyTree(openid) {
 }
 
 function isTreeOwner(tree, openid) {
-  return !!tree && (tree.ownerOpenid === openid || tree._openid === openid)
+  return !!tree && !!openid && (tree.ownerOpenid === openid || tree._openid === openid)
 }
 
 /**
@@ -201,12 +201,14 @@ async function makePosterCode(event) {
 
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID
-  if (!openid) return { code: 401, msg: '无法获取用户身份' }
-
   const action = event.action || 'get'
 
   // 小程序码不依赖数据表，提前处理
   if (action === 'getPosterCode') return makePosterCode(event)
+
+  // 朋友圈单页模式（scene=1154）不会携带用户信息，公开按树号查看需要放行
+  const publicTreeRead = action === 'get' && !!event.treeCode
+  if (!openid && !publicTreeRead) return { code: 401, msg: '无法获取用户身份' }
 
   try {
     await ensureCollections()

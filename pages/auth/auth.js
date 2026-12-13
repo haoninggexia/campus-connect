@@ -1,9 +1,15 @@
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     agreed: false
   },
 
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
   onLoad(options) {
+    timelineShare.prepare(this, options)
     // 检查是否已登录
     const userInfo = wx.getStorageSync('user_info')
     if (userInfo && userInfo.userID) {

@@ -3,6 +3,8 @@
 // 放行判定一律以服务端 getAppStatus 返回的 isOpen 为准，本地时间仅用于倒计时展示。
 const POLL_INTERVAL = 60 * 1000
 
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     loaded: false,
@@ -14,7 +16,11 @@ Page({
     universities: []
   },
 
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
   onLoad(options) {
+    timelineShare.prepare(this, options)
     // 预览模式：带 ?preview=1 时强制渲染未开放页，正常用户不受影响
     this._preview = !!(options && options.preview === '1')
     this._serverOffset = 0 // 服务端时间 - 本地时间

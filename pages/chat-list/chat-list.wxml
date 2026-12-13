@@ -1,12 +1,8 @@
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="match-page">
   <view class="hero">
-    <view class="hero-title">山东医药技师学院</view>
-    <view class="hero-subtitle">同校同学1对1交流</view>
-  </view>
-
-  <view class="action-card match-card">
-    <button class="action-btn match-btn" loading="{{loadingMatch}}" disabled="{{loadingMatch}}" bindtap="onMatch">匹配</button>
-    <view class="btn-desc">立即匹配一位已注册用户</view>
+    <view class="hero-title">同校1对1交友</view>
   </view>
 
   <view class="action-card feature-card" bindtap="onGoChristmas">
@@ -18,5 +14,22 @@
       </view>
     </view>
     <view class="feature-arrow">›</view>
+  </view>
+
+  <view class="school-section">
+    <view class="section-title">选择学校</view>
+    <view class="school-list">
+      <view
+        class="school-item"
+        wx:for="{{schools}}"
+        wx:key="name"
+        data-name="{{item.name}}"
+        bindtap="onSchoolTap"
+        hover-class="school-item-hover"
+      >
+        <text class="school-name">{{item.name}}</text>
+        <text class="school-arrow">›</text>
+      </view>
+    </view>
   </view>
 </view>

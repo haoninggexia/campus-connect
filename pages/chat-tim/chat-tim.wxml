@@ -1,4 +1,6 @@
 <!--pages/chat-tim/chat-tim.wxml-->
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="container" style="height: 100vh; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; box-sizing: border-box;">
   <!-- 聊天标题栏 -->
   <view class="chat-header">

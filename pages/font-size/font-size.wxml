@@ -1,4 +1,6 @@
 <!--pages/font-size/font-size.wxml-->
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="font-size-container" style="--preview-font-size: {{currentSize}}rpx">
   <!-- 标题栏 -->
   <view class="header">

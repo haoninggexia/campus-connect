@@ -1,3 +1,5 @@
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <view class="auth-container">
   <view class="header">
     <image src="/image/login_logo.jpg" class="logo" mode="aspectFit"></image>

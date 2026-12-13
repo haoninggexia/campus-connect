@@ -1,0 +1,24 @@
+<view class="timeline-home">
+  <view class="th-glow"></view>
+  <image class="th-logo" src="/image/login_logo.jpg" mode="aspectFit"></image>
+  <view class="th-title">你的回声谷</view>
+  <view class="th-subtitle">同校 1 对 1 · 匿名心事聊天</view>
+
+  <view class="th-card">
+    <view class="th-card-icon">🎄</view>
+    <view class="th-card-body">
+      <view class="th-card-title">圣诞树留言箱</view>
+      <view class="th-card-desc">种一棵树 · 朋友挂祝福 · 平安夜拆开</view>
+    </view>
+  </view>
+
+  <view class="th-card">
+    <view class="th-card-icon">🎧</view>
+    <view class="th-card-body">
+      <view class="th-card-title">同校聊天</view>
+      <view class="th-card-desc">找到同校的 TA，开始一段匿名对话</view>
+    </view>
+  </view>
+
+  <view class="th-tip">点击底部「前往小程序」进入首页</view>
+</view>

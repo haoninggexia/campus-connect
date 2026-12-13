@@ -13,6 +13,8 @@ const REASON_TEXT = {
   disabled: '不限时段（全天开放）'
 }
 
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     // 登录
@@ -60,7 +62,11 @@ Page({
     emailGroups: []
   },
 
-  onLoad() {
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
+  onLoad(options) {
+    timelineShare.prepare(this, options)
     this._pwd = ''
     this.ping()
   },

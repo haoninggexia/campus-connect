@@ -12,7 +12,8 @@
     "pages/admin-config/admin-config",
     "pages/user-agreement/user-agreement",
     "pages/privacy-policy/privacy-policy",
-    "pages/christmas/index"
+    "pages/christmas/index",
+    "pages/school-match/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",
@@ -40,6 +41,9 @@
         "text": "我的"
       }
     ]
+  },
+  "usingComponents": {
+    "timeline-home": "/components/timeline-home/index"
   },
   "__usePrivacyCheck__": true,
   "sitemapLocation": "sitemap.json"

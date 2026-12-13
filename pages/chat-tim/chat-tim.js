@@ -1,5 +1,7 @@
 // pages/chat-tim/chat-tim.js
 
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     friendID: '',
@@ -13,7 +15,11 @@ Page({
     showExtra: false  // 是否显示扩展面板（+号点击后展开）
   },
 
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
   onLoad(options) {
+    timelineShare.prepare(this, options)
     try {
       // 解析好友信息
       const friend = options.friend ? JSON.parse(decodeURIComponent(options.friend)) : null;

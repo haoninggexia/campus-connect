@@ -1,4 +1,6 @@
 <!--pages/admin-config/admin-config.wxml-->
+<timeline-home wx:if="{{timelinePreview}}" />
+
 <wxs module="u">
 module.exports = {
   has: function (arr, v) {

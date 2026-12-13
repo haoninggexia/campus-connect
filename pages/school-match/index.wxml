@@ -1,0 +1,30 @@
+<timeline-home wx:if="{{timelinePreview}}" />
+
+<view class="match-page">
+  <view class="hero">
+    <view class="hero-title">{{name}}</view>
+    <view class="hero-subtitle">同校同学1对1交流</view>
+  </view>
+
+  <view class="action-card match-card" wx:if="{{state === 'checking'}}">
+    <button class="action-btn match-btn" disabled>检查中</button>
+    <view class="btn-desc">正在读取你的注册学校</view>
+  </view>
+
+  <view class="action-card match-card" wx:elif="{{state === 'register'}}">
+    <button class="action-btn match-btn" loading="{{registering}}" disabled="{{registering}}" bindtap="onRegister">注册</button>
+    <view class="btn-desc">注册后以后只能在这个学校匹配，学校不可更改</view>
+  </view>
+
+  <view class="action-card match-card" wx:elif="{{state === 'match'}}">
+    <button class="action-btn match-btn" loading="{{loadingMatch}}" disabled="{{loadingMatch}}" bindtap="onMatch">匹配</button>
+    <view class="btn-desc">立即匹配一位{{name}}的已注册用户</view>
+  </view>
+
+  <view class="action-card locked-card" wx:else>
+    <view class="locked-title">已绑定学校</view>
+    <view class="locked-school">{{boundUniversity}}</view>
+    <view class="btn-desc">你已在该校注册，以后只能在这个学校匹配</view>
+    <button class="action-btn secondary-btn" bindtap="goBoundSchool">前往{{boundUniversity}}</button>
+  </view>
+</view>

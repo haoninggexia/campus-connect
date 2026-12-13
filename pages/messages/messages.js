@@ -3,6 +3,8 @@
 
 const ROOMS_CACHE_KEY = 'chat_rooms_cache'
 
+const timelineShare = require('../../utils/timeline-share')
+
 Page({
   data: {
     rooms: [],
@@ -10,7 +12,11 @@ Page({
     tip: ''
   },
 
-  onLoad() {
+  onShareAppMessage: timelineShare.onShareAppMessage,
+  onShareTimeline: timelineShare.onShareTimeline,
+
+  onLoad(options) {
+    timelineShare.prepare(this, options)
     this.applyCachedRooms()
   },
 

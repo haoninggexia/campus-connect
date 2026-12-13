@@ -167,9 +167,11 @@ Page({
 
   noop() {},
 
-  // 小程序码走 options.scene，分享卡片走 options.treeCode，统一解析成树号
+  // 小程序码走 scene，分享卡片走 treeCode；朋友圈小横条可能把参数放在 options.query 里
   _readTreeCode(options) {
-    let raw = (options && options.treeCode) || (options && options.scene) || ''
+    const query = (options && options.query) || {}
+    let raw = (options && options.treeCode) || (options && options.scene) ||
+      query.treeCode || query.scene || ''
     try { raw = decodeURIComponent(String(raw)) } catch (e) { raw = String(raw) }
     if (raw.indexOf('=') >= 0) {
       const m = raw.match(/(?:^|&)treeCode=([^&]+)/)
@@ -181,7 +183,8 @@ Page({
   onLoad(options) {
     this._applyLocalUser()
     const treeCode = this._readTreeCode(options)
-    const fromShare = !!(options && (options.from === 'share' || options.scene))
+    const query = (options && options.query) || {}
+    const fromShare = !!(options && (options.from === 'share' || options.scene || query.from === 'share' || query.scene))
     this.setData({ isFromShare: fromShare })
     if (treeCode) this.loadTree(treeCode)
     else this.loadMyTree()
@@ -192,11 +195,13 @@ Page({
   onShow(options) {
     this._startCountdown()
     // 扫码热启动时页面实例可能被复用，只触发 onShow；此时必须按新的 treeCode 换树
-    const raw = (options && options.treeCode) || (options && options.scene)
+    const query = (options && options.query) || {}
+    const hasTreeCode = !!((options && options.treeCode) || query.treeCode)
+    const raw = (options && options.treeCode) || (options && options.scene) || query.treeCode || query.scene
     if (raw === undefined || raw === null || raw === '') return
     const code = this._readTreeCode(options)
     // 系统场景值是 1xxx 数字，不是树号
-    if (!code || (!options.treeCode && /^\d{1,4}$/.test(code))) return
+    if (!code || (!hasTreeCode && /^\d{1,4}$/.test(code))) return
     if (this.data.tree && this.data.tree.treeCode === code) return
     this.loadTree(code)
   },
@@ -851,18 +856,21 @@ Page({
         imageUrl: this._shareCover()
       }
     }
+    const code = encodeURIComponent(tree.treeCode)
     return {
       title: `${tree.ownerName}的圣诞树，等你来挂个祝福 🎄`,
-      path: `/pages/christmas/index?treeCode=${tree.treeCode}&from=share`,
+      // 同时带 scene，兼容部分版本只透传 scene 的入口
+      path: `/pages/christmas/index?treeCode=${code}&scene=${code}&from=share`,
       imageUrl: this._shareCover()
     }
   },
 
   onShareTimeline() {
     const tree = this.data.tree
+    const code = tree ? encodeURIComponent(tree.treeCode) : ''
     return {
       title: tree ? `${tree.ownerName}的圣诞树等你来挂祝福 🎄` : '种一棵圣诞树，平安夜一起拆祝福',
-      query: tree ? `treeCode=${tree.treeCode}&from=share` : 'from=share',
+      query: tree ? `treeCode=${code}&scene=${code}&from=share` : 'from=share',
       imageUrl: this._shareCover()
     }
   },
