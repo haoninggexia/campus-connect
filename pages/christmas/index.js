@@ -980,6 +980,60 @@ Page({
     })
   },
 
+  // 把树上收到的祝福挂件画进海报，位置与页面树上的槽位一致
+  _drawPosterOrnaments(ctx, box) {
+    const list = this.data.blessings || []
+    if (!box || !list.length) return
+    const slots = D.ORNAMENT_SLOTS
+    const max = Math.min(D.MAX_TREE_ORNAMENTS, slots.length)
+    let visible = list.slice()
+    if (visible.length > max) visible = [visible[0]].concat(visible.slice(-(max - 1)))
+
+    const icon = Math.max(28, Math.round(box.w * 0.072))
+    ctx.save()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `${icon}px sans-serif`
+    visible.forEach((item, i) => {
+      const slot = slots[i]
+      const emoji = (D.findOrnament(item.gift) || {}).emoji || '🎁'
+      const x = box.x + box.w * slot.x / 100
+      const y = box.y + box.h * slot.y / 100
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'
+      ctx.beginPath()
+      ctx.arc(x, y, icon * 0.62, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillText(emoji, x, y + 1)
+    })
+    ctx.restore()
+  },
+
+  // 把用户选择的场景渐变画到海报背景（解析 SCENES 里的 CSS linear-gradient）
+  _applyPosterBackground(ctx, scene, width, height) {
+    const css = (scene && scene.bg) || ''
+    const match = String(css).match(/linear-gradient\(([^)]+)\)/)
+    let gradient = null
+    if (match) {
+      const stops = match[1].split(',').map(s => s.trim()).slice(1).map(part => {
+        const sm = part.match(/^(#[0-9a-fA-F]{3,8})\s+(\d+(?:\.\d+)?)%$/)
+        return sm ? { color: sm[1], at: Number(sm[2]) / 100 } : null
+      }).filter(Boolean)
+      if (stops.length >= 2) {
+        gradient = ctx.createLinearGradient(0, 0, 0, height)
+        stops.forEach(stop => gradient.addColorStop(Math.min(1, Math.max(0, stop.at)), stop.color))
+      }
+    }
+    if (!gradient) {
+      gradient = ctx.createLinearGradient(0, 0, 0, height)
+      gradient.addColorStop(0, '#3a2350')
+      gradient.addColorStop(0.55, '#1c1233')
+      gradient.addColorStop(1, '#0b0720')
+    }
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, width, height)
+  },
+
   // 朋友圈海报：插画树 + 文案 + 真正的小程序码（长按识别直达对应树）
   _drawPoster() {
     return new Promise((resolve, reject) => {
@@ -995,31 +1049,30 @@ Page({
           const ctx = canvas.getContext('2d')
           ctx.scale(dpr, dpr)
 
-          // 夜色渐变 + 星点 + 紫色光晕
-          const bg = ctx.createLinearGradient(0, 0, 0, height)
-          bg.addColorStop(0, '#3a2350')
-          bg.addColorStop(0.55, '#1c1233')
-          bg.addColorStop(1, '#0b0720')
-          ctx.fillStyle = bg
-          ctx.fillRect(0, 0, width, height)
-
-          ctx.fillStyle = 'rgba(255,255,255,0.7)'
-          for (let i = 0; i < 70; i++) {
-            const x = (i * 137.5) % width
-            const y = (i * 83.7 + 41) % (height * 0.66)
-            const r = i % 7 === 0 ? 2 : 1
+          // 背景与用户选择的场景一致，并保留对应的月亮 / 星空点缀
+          const scene = D.findScene((this.data.tree && this.data.tree.scene) || this.data.selScene)
+          this._applyPosterBackground(ctx, scene, width, height)
+          if (scene.moon) {
+            ctx.fillStyle = 'rgba(255,246,214,0.85)'
             ctx.beginPath()
-            ctx.arc(x, y, r, 0, Math.PI * 2)
+            ctx.arc(width * 0.18, height * 0.14, width * 0.075, 0, Math.PI * 2)
             ctx.fill()
           }
-          const glow = ctx.createRadialGradient(width / 2, 500, 30, width / 2, 500, 390)
-          glow.addColorStop(0, 'rgba(165,125,255,0.28)')
-          glow.addColorStop(1, 'rgba(165,125,255,0)')
-          ctx.fillStyle = glow
-          ctx.fillRect(0, 100, width, 800)
+          if (scene.props === 'stars' || scene.props === 'aurora') {
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'
+            for (let i = 0; i < 70; i++) {
+              const x = (i * 137.5) % width
+              const y = (i * 83.7 + 41) % (height * 0.66)
+              const r = i % 7 === 0 ? 2 : 1
+              ctx.beginPath()
+              ctx.arc(x, y, r, 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }
 
           // 树：优先页面同款插画 PNG，失败时手绘兜底
           let treeImg = null
+          let treeBox = null
           try { treeImg = await this._loadCanvasImage(canvas, this._shareCover()) } catch (e) {
             console.warn('[christmas] 海报树图加载失败，使用手绘兜底:', e)
           }
@@ -1029,7 +1082,10 @@ Page({
             const scale = Math.min(maxW / treeImg.width, maxH / treeImg.height)
             const w = treeImg.width * scale
             const h = treeImg.height * scale
-            ctx.drawImage(treeImg, (width - w) / 2, height * 0.08 + (maxH - h) / 2, w, h)
+            const treeX = (width - w) / 2
+            const treeY = height * 0.08 + (maxH - h) / 2
+            treeBox = { x: treeX, y: treeY, w, h }
+            ctx.drawImage(treeImg, treeX, treeY, w, h)
           } else {
             const cx = width / 2
             const top = height * 0.24
@@ -1066,7 +1122,14 @@ Page({
             ctx.font = `${Math.round(width * 0.11)}px serif`
             ctx.textAlign = 'center'
             ctx.fillText(this.data.topperEmoji, cx, top - height * 0.015)
+            treeBox = {
+              x: cx - width * 0.52,
+              y: top - height * 0.04,
+              w: width * 1.04,
+              h: layerH * 3.1 + height * 0.06 + height * 0.04
+            }
           }
+          this._drawPosterOrnaments(ctx, treeBox)
 
           const tree = this.data.tree
           const owner = (tree && tree.ownerName) || this.data.ownerName || '朋友'
